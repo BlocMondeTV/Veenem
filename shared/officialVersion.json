@@ -1,0 +1,39 @@
+{
+  "version": "2.7.0-veenem",
+  "displayVersion": "2.7.0",
+  "channel": "stable",
+  "releaseId": "rel_2_7_0_sync",
+  "releaseDate": "2026-12-19",
+  "publishedAt": "2026-12-19T14:00:00.000Z",
+  "title": "VEENEM v2.7 — Synchronisation Officielle & BDI",
+  "summary": "Version officielle unifiée pour tous les utilisateurs (anciens, nouveaux, Android, Chrome et PWA) incluant le module BMT26 Defense Intelligence (BDI), la traduction multilingue 9 langues, la cartographie résiliente 17 régions et la synchronisation automatique sans perte de données.",
+  "novelties": [
+    "Synchronisation automatique des mises à jour à l'ouverture et au retour au premier plan (Android, Chrome et PWA)",
+    "Nouveau module BMT26 Defense Intelligence (BDI) avec 17 régions officielles (2025) et repli cartographique automatique",
+    "Traduction multilingue et conversation vocale en 9 langues (Français, Mooré, Dioula, Fulfuldé, Baoulé, Anglais, Arabe, Chinois, Espagnol)",
+    "Centre de Mises à jour unifié avec numéro de version officiel, date de publication et historique complet",
+    "Veille Médiatique AES 24h/24, Podcasts & Replays et lecture vidéo HTML5 universelle accessibles à tous"
+  ],
+  "fixes": [
+    "Élimination du conflit de Service Worker et des anciens caches bloqués sur Chrome et Android",
+    "Conservation intégrale des comptes, conversations, abonnements, historique et clés locales lors des mises à jour",
+    "Renforcement de l'isolation des privilèges administrateur et des en-têtes HTTP de fraîcheur",
+    "Correction de la stabilité du rendu et de la réactivité des menus sur mobile et ordinateur"
+  ],
+  "enabledFeatures": [
+    "aes_media_watch",
+    "html5_video_player",
+    "veenem_studio_ai",
+    "veenem_express",
+    "multilingual_translation",
+    "live_direct",
+    "podcasts_replays",
+    "fact_check",
+    "push_alerts",
+    "offline_mode",
+    "image_studio",
+    "citizen_tv",
+    "radar_detection",
+    "bdi_public_suite"
+  ]
+}

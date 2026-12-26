@@ -1,0 +1,26 @@
+# Robots.txt for VEENEM — BlocMonde TV 26
+# Plateforme officielle d'information et d'intelligence artificielle souveraine
+# Fondateur : Ouedraogo Alassane - Ouagadougou, Burkina Faso
+# Média Officiel : BlocMonde TV 26 ("Patriotisme à vie 🇧🇫")
+
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: Googlebot
+Allow: /
+Disallow: /api/
+
+User-agent: Googlebot-News
+Allow: /
+Disallow: /api/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /api/
+
+User-agent: Slurp
+Allow: /
+
+Sitemap: https://ais-pre-wybs2rhcvv3t2k7himw26h-148251399741.europe-west2.run.app/sitemap.xml

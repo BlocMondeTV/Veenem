@@ -1,0 +1,272 @@
+{
+  "entities": {
+    "userProfile": {
+      "title": "User Profile",
+      "description": "User profile with role (public, journalist, supervisor, admin) and identity/location metadata",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "firstName": { "type": "string", "maxLength": 80 },
+        "lastName": { "type": "string", "maxLength": 80 },
+        "country": { "type": "string", "maxLength": 100 },
+        "city": { "type": "string", "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "isAnonymous": { "type": "boolean" },
+        "role": { "type": "string", "enum": ["public", "journalist", "supervisor", "admin"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "role"]
+    },
+    "conversation": {
+      "title": "Conversation",
+      "description": "User chat conversation and research thread",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "title"]
+    },
+    "message": {
+      "title": "Message",
+      "description": "A message within a conversation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "maxLength": 30000 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "date": { "type": "string", "maxLength": 64 },
+        "isFactCheck": { "type": "boolean" },
+        "source": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "maxLength": 64 },
+        "confidence": { "type": "string", "maxLength": 64 },
+        "editedAt": { "type": "string", "maxLength": 64 },
+        "isEdited": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "role", "content", "timestamp"]
+    },
+    "citizenReport": {
+      "title": "Citizen Report",
+      "description": "Citizen alert or fact-check verification submission",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "claim": { "type": "string", "maxLength": 3000 },
+        "url": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["EN COURS", "VÉRIFIÉ", "INFOX / FAUX", "pending", "verified", "rejected", "investigating"] },
+        "analysis": { "type": "string", "maxLength": 8000 },
+        "confirmedElements": { "type": "array" },
+        "unconfirmedElements": { "type": "array" },
+        "sources": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "verifiedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["claim", "status", "createdAt"]
+    },
+    "editorialDraft": {
+      "title": "Editorial Draft",
+      "description": "Journalist draft article, dispatch, or press release",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 240 },
+        "content": { "type": "string", "maxLength": 50000 },
+        "category": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["draft", "submitted", "approved", "published"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["authorId", "title", "content", "status", "createdAt"]
+    },
+    "communityFollower": {
+      "title": "Community Follower",
+      "description": "Subscriber following VEENEM news and alerts",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 254 },
+        "country": { "type": "string", "maxLength": 100 },
+        "city": { "type": "string", "maxLength": 100 },
+        "source": { "type": "string", "enum": ["web", "pwa", "push", "account"] },
+        "status": { "type": "string", "enum": ["active", "unsubscribed"] },
+        "subscribedAt": { "type": "string", "maxLength": 64 },
+        "unsubscribedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "status", "subscribedAt"]
+    },
+    "collaboratorApplication": {
+      "title": "Collaborator Application",
+      "description": "Collaborator or partner application submitted to VEENEM",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "firstName": { "type": "string", "maxLength": 80 },
+        "lastName": { "type": "string", "maxLength": 80 },
+        "fullName": { "type": "string", "maxLength": 160 },
+        "country": { "type": "string", "maxLength": 100 },
+        "skillDomain": { "type": "string", "maxLength": 160 },
+        "desiredRole": { "type": "string", "maxLength": 160 },
+        "email": { "type": "string", "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "appliedAt": { "type": "string", "maxLength": 64 },
+        "reviewedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "firstName", "lastName", "country", "skillDomain", "desiredRole", "status", "appliedAt"]
+    },
+    "radioStudio": {
+      "title": "Radio Studio",
+      "description": "Live radio broadcast studio state, WebRTC session metadata, and on-air phone number",
+      "type": "object",
+      "properties": {
+        "studioId": { "type": "string", "maxLength": 64 },
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["OFFLINE", "LIVE"] },
+        "isLive": { "type": "boolean" },
+        "studioConnected": { "type": "boolean" },
+        "antennaActive": { "type": "boolean" },
+        "micActive": { "type": "boolean" },
+        "title": { "type": "string", "maxLength": 240 },
+        "hostName": { "type": "string", "maxLength": 120 },
+        "hostUid": { "type": "string", "maxLength": 128 },
+        "antennaPhone": { "type": "string", "maxLength": 40 },
+        "antennaWhatsapp": { "type": "string", "maxLength": 40 },
+        "listenerCount": { "type": "integer" },
+        "startedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "studioId",
+        "status",
+        "isLive",
+        "studioConnected",
+        "antennaActive",
+        "micActive",
+        "title",
+        "hostName",
+        "hostUid",
+        "updatedAt"
+      ]
+    },
+    "radioListenerPeer": {
+      "title": "Radio Listener WebRTC Peer",
+      "description": "WebRTC signaling document for delivering host live audio stream to a connected listener",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["waiting", "offered", "answered", "connected", "closed"] },
+        "offerSdp": { "type": "string", "maxLength": 20000 },
+        "offerType": { "type": "string", "maxLength": 32 },
+        "answerSdp": { "type": "string", "maxLength": 20000 },
+        "answerType": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "sessionId", "userId", "status", "createdAt", "updatedAt"]
+    },
+    "radioDuplexRequest": {
+      "title": "Radio Duplex Request",
+      "description": "Listener live call / duplex floor request and WebRTC signaling between caller and studio host",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "requesterName": { "type": "string", "maxLength": 120 },
+        "city": { "type": "string", "maxLength": 100 },
+        "topic": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["WAITING", "CONNECTING", "CONNECTED", "ON_AIR", "ENDED", "REJECTED"] },
+        "micMuted": { "type": "boolean" },
+        "hostMuted": { "type": "boolean" },
+        "offerSdp": { "type": "string", "maxLength": 20000 },
+        "offerType": { "type": "string", "maxLength": 32 },
+        "answerSdp": { "type": "string", "maxLength": 20000 },
+        "answerType": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "sessionId", "userId", "requesterName", "status", "createdAt", "updatedAt"]
+    },
+    "radioIceCandidate": {
+      "title": "Radio WebRTC ICE Candidate",
+      "description": "ICE candidate exchanged during WebRTC peer negotiation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "sender": { "type": "string", "enum": ["host", "listener", "guest"] },
+        "candidate": { "type": "string", "maxLength": 2000 },
+        "sdpMid": { "type": "string", "maxLength": 64 },
+        "sdpMLineIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "sender", "candidate", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "userProfile",
+      "description": "User profiles with strict owner and principal admin PII isolation"
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": "conversation",
+      "description": "Private user conversations"
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": "message",
+      "description": "Messages inside a conversation"
+    },
+    "/citizenReports/{reportId}": {
+      "schema": "citizenReport",
+      "description": "Public citizen reports and verification requests"
+    },
+    "/editorialDrafts/{draftId}": {
+      "schema": "editorialDraft",
+      "description": "Articles, dispatches and analyses created by journalists"
+    },
+    "/communityFollowers/{followerId}": {
+      "schema": "communityFollower",
+      "description": "VEENEM followers and subscribers (principal admin read access only)"
+    },
+    "/collaboratorApplications/{applicationId}": {
+      "schema": "collaboratorApplication",
+      "description": "Collaborator and partner applications (principal admin read/review only)"
+    },
+    "/radioStudios/{studioId}": {
+      "schema": "radioStudio",
+      "description": "Real-time Radio BMT26 studio state, live metadata, and on-air phone number"
+    },
+    "/radioStudios/{studioId}/listenerPeers/{peerId}": {
+      "schema": "radioListenerPeer",
+      "description": "WebRTC broadcast signaling sessions for listeners tuned into the live studio"
+    },
+    "/radioStudios/{studioId}/listenerPeers/{peerId}/iceCandidates/{candidateId}": {
+      "schema": "radioIceCandidate",
+      "description": "ICE candidates for listener WebRTC broadcast peer connections"
+    },
+    "/radioStudios/{studioId}/duplexQueue/{requestId}": {
+      "schema": "radioDuplexRequest",
+      "description": "Live listener duplex floor requests and two-way WebRTC signaling"
+    },
+    "/radioStudios/{studioId}/duplexQueue/{requestId}/iceCandidates/{candidateId}": {
+      "schema": "radioIceCandidate",
+      "description": "ICE candidates for duplex caller WebRTC connections"
+    }
+  }
+}

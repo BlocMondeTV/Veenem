@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.blocmondetv26.veenem",
+      "sha256_cert_fingerprints": [
+        "14:6D:E9:7D:3B:5A:F3:D5:77:80:C2:2E:7C:F4:65:61:59:E7:F4:9E:C0:B5:BE:E2:E6:E2:9B:45:19:9C:AE:8C"
+      ]
+    }
+  }
+]

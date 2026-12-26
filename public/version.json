@@ -1,0 +1,11 @@
+{
+  "version": "2.7.0-veenem",
+  "displayVersion": "2.7.0",
+  "buildId": "2.7.0-dev",
+  "channel": "stable",
+  "releaseId": "rel_2_7_0_sync",
+  "releaseDate": "2026-12-19",
+  "publishedAt": "2026-12-19T14:00:00.000Z",
+  "title": "VEENEM v2.7 — Synchronisation Officielle & BDI",
+  "summary": "Version officielle unifiée pour tous les utilisateurs (anciens, nouveaux, Android, Chrome et PWA) incluant le module BMT26 Defense Intelligence (BDI), la traduction multilingue 9 langues, la cartographie résiliente 17 régions et la synchronisation automatique sans perte de données."
+}

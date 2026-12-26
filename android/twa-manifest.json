@@ -1,0 +1,54 @@
+{
+  "packageId": "com.blocmondetv26.veenem",
+  "host": "ais-pre-wybs2rhcvv3t2k7himw26h-148251399741.europe-west2.run.app",
+  "name": "VEENEM — BlocMonde TV 26",
+  "launcherName": "VEENEM",
+  "themeColor": "#000000",
+  "navigationColor": "#000000",
+  "backgroundColor": "#000000",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://ais-pre-wybs2rhcvv3t2k7himw26h-148251399741.europe-west2.run.app/icons/veenem-512.png",
+  "maskableIconUrl": "https://ais-pre-wybs2rhcvv3t2k7himw26h-148251399741.europe-west2.run.app/icons/veenem-512-maskable.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "veenem_play_release"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [
+    {
+      "name": "VEENEM IA",
+      "short_name": "IA Chat",
+      "url": "/?tab=chat",
+      "icon": "https://ais-pre-wybs2rhcvv3t2k7himw26h-148251399741.europe-west2.run.app/icons/veenem-192.png"
+    },
+    {
+      "name": "Tableau de bord",
+      "short_name": "Tableau",
+      "url": "/dashboard",
+      "icon": "https://ais-pre-wybs2rhcvv3t2k7himw26h-148251399741.europe-west2.run.app/icons/veenem-192.png"
+    },
+    {
+      "name": "Direct Radio BMT26",
+      "short_name": "Radio",
+      "url": "/?tab=live",
+      "icon": "https://ais-pre-wybs2rhcvv3t2k7himw26h-148251399741.europe-west2.run.app/icons/veenem-192.png"
+    }
+  ],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://ais-pre-wybs2rhcvv3t2k7himw26h-148251399741.europe-west2.run.app/manifest.json",
+  "fallbackType": "customtabs",
+  "features": {
+    "locationDelegation": {
+      "enabled": false
+    },
+    "playBilling": {
+      "enabled": false
+    }
+  },
+  "alphaDependencies": {
+    "enabled": false
+  }
+}

@@ -1,0 +1,472 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isPrincipalAdmin() {
+      return isAuthenticated() &&
+        request.auth.token.email == 'alasslcrking@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function getUserData() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data
+        : {};
+    }
+
+    function isAdmin() {
+      return isPrincipalAdmin() || (isAuthenticated() && getUserData().role == 'admin');
+    }
+
+    function isStaff() {
+      return isAdmin() || (
+        isAuthenticated() &&
+        getUserData().role in ['journalist', 'supervisor', 'admin']
+      );
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalStringList(data, field, maxItems) {
+      return !(field in data) || data[field] == null || (
+        data[field] is list &&
+        data[field].size() <= maxItems &&
+        (data[field].size() == 0 || data[field][0] is string)
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'role']) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'firstName', 'lastName',
+          'country', 'city', 'photoURL', 'isAnonymous', 'role',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.uid is string &&
+        data.uid.size() <= 128 &&
+        data.role in ['public', 'journalist', 'supervisor', 'admin'] &&
+        (!('isAnonymous' in data) || data.isAnonymous is bool) &&
+        isValidOptionalString(data, 'displayName', 120) &&
+        isValidOptionalString(data, 'firstName', 80) &&
+        isValidOptionalString(data, 'lastName', 80) &&
+        isValidOptionalString(data, 'country', 100) &&
+        isValidOptionalString(data, 'city', 100) &&
+        isValidOptionalString(data, 'email', 254) &&
+        isValidOptionalString(data, 'photoURL', 500) &&
+        isValidOptionalString(data, 'createdAt', 64) &&
+        isValidOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidConversation(data, userId, conversationId) {
+      return data.keys().hasAll(['id', 'userId', 'title']) &&
+        data.keys().hasOnly(['id', 'userId', 'title', 'createdAt', 'updatedAt']) &&
+        data.id == conversationId &&
+        data.userId == userId &&
+        data.title is string &&
+        data.title.size() > 0 &&
+        data.title.size() <= 200 &&
+        isValidOptionalString(data, 'createdAt', 64) &&
+        isValidOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidMessage(data, messageId) {
+      return data.keys().hasAll(['id', 'role', 'content', 'timestamp']) &&
+        data.keys().hasOnly([
+          'id', 'role', 'content', 'timestamp', 'date',
+          'isFactCheck', 'source', 'status', 'confidence',
+          'editedAt', 'isEdited', 'updatedAt'
+        ]) &&
+        data.id == messageId &&
+        data.role in ['user', 'assistant'] &&
+        data.content is string &&
+        data.content.size() <= 30000 &&
+        data.timestamp is string &&
+        data.timestamp.size() <= 64 &&
+        (!('isFactCheck' in data) || data.isFactCheck is bool) &&
+        (!('isEdited' in data) || data.isEdited is bool) &&
+        isValidOptionalString(data, 'date', 64) &&
+        isValidOptionalString(data, 'source', 300) &&
+        isValidOptionalString(data, 'status', 64) &&
+        isValidOptionalString(data, 'confidence', 64) &&
+        isValidOptionalString(data, 'editedAt', 64) &&
+        isValidOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidFollower(data, followerId) {
+      return data.keys().hasAll(['id', 'name', 'status', 'subscribedAt']) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'name', 'email', 'country',
+          'city', 'source', 'status', 'subscribedAt', 'unsubscribedAt'
+        ]) &&
+        data.id == followerId &&
+        data.name is string &&
+        data.name.size() > 0 &&
+        data.name.size() <= 120 &&
+        data.status == 'active' &&
+        data.subscribedAt is string &&
+        data.subscribedAt.size() <= 64 &&
+        isValidOptionalString(data, 'userId', 128) &&
+        isValidOptionalString(data, 'email', 254) &&
+        isValidOptionalString(data, 'country', 100) &&
+        isValidOptionalString(data, 'city', 100) &&
+        (!('source' in data) || data.source in ['web', 'pwa', 'push', 'account']);
+    }
+
+    function isValidCollaboratorApplication(data, applicationId) {
+      return data.keys().hasAll(['id', 'firstName', 'lastName', 'country', 'skillDomain', 'desiredRole', 'status', 'appliedAt']) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'firstName', 'lastName', 'fullName',
+          'country', 'skillDomain', 'desiredRole', 'email', 'phone',
+          'status', 'appliedAt', 'reviewedAt'
+        ]) &&
+        data.id == applicationId &&
+        data.firstName is string && data.firstName.size() > 0 && data.firstName.size() <= 80 &&
+        data.lastName is string && data.lastName.size() > 0 && data.lastName.size() <= 80 &&
+        data.country is string && data.country.size() > 0 && data.country.size() <= 100 &&
+        data.skillDomain is string && data.skillDomain.size() > 0 && data.skillDomain.size() <= 160 &&
+        data.desiredRole is string && data.desiredRole.size() > 0 && data.desiredRole.size() <= 160 &&
+        data.status == 'pending' &&
+        data.appliedAt is string && data.appliedAt.size() <= 64 &&
+        isValidOptionalString(data, 'userId', 128) &&
+        isValidOptionalString(data, 'fullName', 160) &&
+        isValidOptionalString(data, 'email', 254) &&
+        isValidOptionalString(data, 'phone', 40);
+    }
+
+    function isValidCitizenReport(data) {
+      return data.keys().hasAll(['claim', 'status', 'createdAt']) &&
+        data.keys().hasOnly([
+          'userId', 'title', 'claim', 'url', 'category',
+          'status', 'analysis', 'confirmedElements', 'unconfirmedElements',
+          'sources', 'createdAt', 'authorName', 'verifiedAt'
+        ]) &&
+        data.claim is string &&
+        data.claim.size() > 0 &&
+        data.claim.size() <= 3000 &&
+        data.status in ['EN COURS', 'VÉRIFIÉ', 'INFOX / FAUX', 'pending', 'verified', 'rejected', 'investigating'] &&
+        data.createdAt is string &&
+        data.createdAt.size() <= 64 &&
+        isValidOptionalString(data, 'userId', 128) &&
+        isValidOptionalString(data, 'title', 200) &&
+        isValidOptionalString(data, 'url', 500) &&
+        isValidOptionalString(data, 'category', 80) &&
+        isValidOptionalString(data, 'analysis', 8000) &&
+        isValidOptionalString(data, 'authorName', 120) &&
+        isValidOptionalString(data, 'verifiedAt', 64) &&
+        isValidOptionalStringList(data, 'confirmedElements', 30) &&
+        isValidOptionalStringList(data, 'unconfirmedElements', 30) &&
+        isValidOptionalStringList(data, 'sources', 30);
+    }
+
+    function isValidEditorialDraft(data) {
+      return data.keys().hasAll(['authorId', 'title', 'content', 'status', 'createdAt']) &&
+        data.keys().hasOnly([
+          'authorId', 'authorName', 'title', 'content',
+          'category', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.authorId is string &&
+        data.authorId.size() <= 128 &&
+        data.title is string &&
+        data.title.size() > 0 &&
+        data.title.size() <= 240 &&
+        data.content is string &&
+        data.content.size() <= 50000 &&
+        data.status in ['draft', 'submitted', 'approved', 'published'] &&
+        data.createdAt is string &&
+        data.createdAt.size() <= 64 &&
+        isValidOptionalString(data, 'authorName', 120) &&
+        isValidOptionalString(data, 'category', 80) &&
+        isValidOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidRadioStudio(data, studioId) {
+      return data.keys().hasAll([
+          'studioId', 'status', 'isLive', 'studioConnected',
+          'antennaActive', 'micActive', 'title', 'hostName',
+          'hostUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studioId', 'sessionId', 'status', 'isLive', 'studioConnected',
+          'antennaActive', 'micActive', 'title', 'hostName', 'hostUid',
+          'antennaPhone', 'antennaWhatsapp', 'listenerCount',
+          'startedAt', 'updatedAt'
+        ]) &&
+        data.studioId == studioId &&
+        data.status in ['OFFLINE', 'LIVE'] &&
+        data.isLive is bool &&
+        data.studioConnected is bool &&
+        data.antennaActive is bool &&
+        data.micActive is bool &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 240 &&
+        data.hostName is string && data.hostName.size() > 0 && data.hostName.size() <= 120 &&
+        data.hostUid is string && data.hostUid.size() > 0 && data.hostUid.size() <= 128 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        isValidOptionalString(data, 'sessionId', 128) &&
+        isValidOptionalString(data, 'antennaPhone', 40) &&
+        isValidOptionalString(data, 'antennaWhatsapp', 40) &&
+        isValidOptionalString(data, 'startedAt', 64) &&
+        (!('listenerCount' in data) || (data.listenerCount is int && data.listenerCount >= 0));
+    }
+
+    function isValidRadioListenerPeer(data, peerId) {
+      return data.keys().hasAll(['id', 'sessionId', 'userId', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'sessionId', 'userId', 'status',
+          'offerSdp', 'offerType', 'answerSdp', 'answerType',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == peerId &&
+        data.sessionId is string && data.sessionId.size() > 0 && data.sessionId.size() <= 128 &&
+        data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+        data.status in ['waiting', 'offered', 'answered', 'connected', 'closed'] &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        isValidOptionalString(data, 'offerSdp', 20000) &&
+        isValidOptionalString(data, 'offerType', 32) &&
+        isValidOptionalString(data, 'answerSdp', 20000) &&
+        isValidOptionalString(data, 'answerType', 32);
+    }
+
+    function isValidRadioDuplexRequest(data, requestId) {
+      return data.keys().hasAll(['id', 'sessionId', 'userId', 'requesterName', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'sessionId', 'userId', 'requesterName', 'city', 'topic',
+          'status', 'micMuted', 'hostMuted', 'offerSdp', 'offerType',
+          'answerSdp', 'answerType', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == requestId &&
+        data.sessionId is string && data.sessionId.size() > 0 && data.sessionId.size() <= 128 &&
+        data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+        data.requesterName is string && data.requesterName.size() > 0 && data.requesterName.size() <= 120 &&
+        data.status in ['WAITING', 'CONNECTING', 'CONNECTED', 'ON_AIR', 'ENDED', 'REJECTED'] &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        (!('micMuted' in data) || data.micMuted is bool) &&
+        (!('hostMuted' in data) || data.hostMuted is bool) &&
+        isValidOptionalString(data, 'city', 100) &&
+        isValidOptionalString(data, 'topic', 500) &&
+        isValidOptionalString(data, 'offerSdp', 20000) &&
+        isValidOptionalString(data, 'offerType', 32) &&
+        isValidOptionalString(data, 'answerSdp', 20000) &&
+        isValidOptionalString(data, 'answerType', 32);
+    }
+
+    function isValidRadioIceCandidate(data, candidateId) {
+      return data.keys().hasAll(['id', 'sender', 'candidate', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'sender', 'candidate', 'sdpMid', 'sdpMLineIndex', 'createdAt']) &&
+        data.id == candidateId &&
+        data.sender in ['host', 'listener', 'guest'] &&
+        data.candidate is string && data.candidate.size() > 0 && data.candidate.size() <= 2000 &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        isValidOptionalString(data, 'sdpMid', 64) &&
+        (!('sdpMLineIndex' in data) || data.sdpMLineIndex == null || (data.sdpMLineIndex is int && data.sdpMLineIndex >= 0 && data.sdpMLineIndex <= 32));
+    }
+
+    function isCallerOwner(userId) {
+      return (isAuthenticated() && userId == request.auth.uid) ||
+        (!isAuthenticated() && userId == 'anonymous');
+    }
+
+    // Health check document for startup connectivity verification (read-only)
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+      allow list, write: if false;
+    }
+
+    // Users Collection: strict PII isolation & non-self-escalating roles
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isPrincipalAdmin());
+      allow list: if isPrincipalAdmin();
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(request.resource.data) &&
+        request.resource.data.uid == request.auth.uid &&
+        (request.resource.data.role == 'public' || isPrincipalAdmin());
+      allow update: if isValidId(userId) &&
+        isValidUserProfile(request.resource.data) && (
+        isPrincipalAdmin() ||
+        (
+          isOwner(userId) &&
+          request.resource.data.uid == resource.data.uid &&
+          request.resource.data.role == resource.data.role &&
+          (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt)
+        )
+      );
+      allow delete: if isValidId(userId) && isPrincipalAdmin();
+
+      // User Private Conversations
+      match /conversations/{conversationId} {
+        allow get: if isValidId(userId) && isValidId(conversationId) && (isOwner(userId) || isPrincipalAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isPrincipalAdmin());
+        allow create: if isValidId(userId) && isValidId(conversationId) &&
+          (isOwner(userId) || isPrincipalAdmin()) &&
+          isValidConversation(request.resource.data, userId, conversationId);
+        allow update: if isValidId(userId) && isValidId(conversationId) &&
+          (isOwner(userId) || isPrincipalAdmin()) &&
+          isValidConversation(request.resource.data, userId, conversationId);
+        allow delete: if isValidId(userId) && isValidId(conversationId) && (isOwner(userId) || isPrincipalAdmin());
+
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && (isOwner(userId) || isPrincipalAdmin());
+          allow list: if isValidId(userId) && isValidId(conversationId) && (isOwner(userId) || isPrincipalAdmin());
+          allow create: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) &&
+            (isOwner(userId) || isPrincipalAdmin()) &&
+            isValidMessage(request.resource.data, messageId);
+          allow update: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) &&
+            (isOwner(userId) || isPrincipalAdmin()) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['content', 'editedAt', 'isEdited', 'updatedAt']) &&
+            request.resource.data.content is string && request.resource.data.content.size() <= 30000;
+          allow delete: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && (isOwner(userId) || isPrincipalAdmin());
+        }
+      }
+    }
+
+    // Community Followers: strict PII protection (Principal Admin only for read/manage)
+    match /communityFollowers/{followerId} {
+      allow get, update, delete: if isValidId(followerId) && isPrincipalAdmin();
+      allow list: if isPrincipalAdmin();
+      allow create: if isValidId(followerId) && isValidFollower(request.resource.data, followerId);
+    }
+
+    // Collaborator & Partner Applications: Principal Admin only for read/review
+    match /collaboratorApplications/{applicationId} {
+      allow get, update, delete: if isValidId(applicationId) && isPrincipalAdmin();
+      allow list: if isPrincipalAdmin();
+      allow create: if isValidId(applicationId) && isValidCollaboratorApplication(request.resource.data, applicationId);
+    }
+
+    // Citizen Reports (Alerte Citoyenne & Signalements)
+    match /citizenReports/{reportId} {
+      allow get: if isValidId(reportId);
+      allow list: if true;
+      allow create: if isValidId(reportId) &&
+        isValidCitizenReport(request.resource.data) &&
+        (
+          (isAuthenticated() && request.resource.data.userId == request.auth.uid) ||
+          (!isAuthenticated() && request.resource.data.userId == 'anonymous')
+        );
+      allow update: if isValidId(reportId) &&
+        isAuthenticated() &&
+        isValidCitizenReport(request.resource.data) && (
+          isStaff() ||
+          (
+            resource.data.userId == request.auth.uid &&
+            request.resource.data.userId == resource.data.userId
+          )
+        );
+      allow delete: if isValidId(reportId) && isStaff();
+    }
+
+    // Editorial Drafts & Dispatches: isolated strictly to author or authenticated staff
+    match /editorialDrafts/{draftId} {
+      allow get: if isValidId(draftId) && (
+        isStaff() ||
+        (isAuthenticated() && resource.data.authorId == request.auth.uid)
+      );
+      allow list: if isStaff() || (isAuthenticated() && resource.data.authorId == request.auth.uid);
+      allow create: if isValidId(draftId) && isAuthenticated() &&
+        isValidEditorialDraft(request.resource.data) &&
+        request.resource.data.authorId == request.auth.uid;
+      allow update: if isValidId(draftId) && isAuthenticated() &&
+        isValidEditorialDraft(request.resource.data) && (
+          isStaff() ||
+          (
+            resource.data.authorId == request.auth.uid &&
+            request.resource.data.authorId == resource.data.authorId
+          )
+        );
+      allow delete: if isValidId(draftId) && isStaff();
+    }
+
+    // Radio BMT26 Studio Live State, WebRTC Signaling & Duplex Queue
+    match /radioStudios/{studioId} {
+      allow get: if isValidId(studioId);
+      allow list: if false;
+      allow create: if isValidId(studioId) && isStaff() && isValidRadioStudio(request.resource.data, studioId);
+      allow update: if isValidId(studioId) && isStaff() && isValidRadioStudio(request.resource.data, studioId);
+      allow delete: if false;
+
+      match /listenerPeers/{peerId} {
+        allow get: if isValidId(studioId) && isValidId(peerId);
+        allow list: if isValidId(studioId) && isStaff();
+        allow create: if isValidId(studioId) && isValidId(peerId) &&
+          isValidRadioListenerPeer(request.resource.data, peerId) &&
+          request.resource.data.status == 'waiting' &&
+          isCallerOwner(request.resource.data.userId);
+        allow update: if isValidId(studioId) && isValidId(peerId) &&
+          isValidRadioListenerPeer(request.resource.data, peerId) && (
+            isStaff() ||
+            (
+              isCallerOwner(resource.data.userId) &&
+              request.resource.data.userId == resource.data.userId &&
+              request.resource.data.sessionId == resource.data.sessionId &&
+              request.resource.data.createdAt == resource.data.createdAt &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answerSdp', 'answerType', 'status', 'updatedAt']) &&
+              request.resource.data.status in ['answered', 'connected', 'closed']
+            )
+          );
+        allow delete: if isValidId(studioId) && isValidId(peerId) && (isStaff() || isCallerOwner(resource.data.userId));
+
+        match /iceCandidates/{candidateId} {
+          allow get: if isValidId(studioId) && isValidId(peerId) && isValidId(candidateId) && (isStaff() || resource.data.sender == 'host');
+          allow list: if isValidId(studioId) && isValidId(peerId) && (isStaff() || resource.data.sender == 'host');
+          allow create: if isValidId(studioId) && isValidId(peerId) && isValidId(candidateId) &&
+            isValidRadioIceCandidate(request.resource.data, candidateId) &&
+            ((isStaff() && request.resource.data.sender == 'host') || request.resource.data.sender == 'listener');
+          allow update: if false;
+          allow delete: if isValidId(studioId) && isValidId(peerId) && isValidId(candidateId) && isStaff();
+        }
+      }
+
+      match /duplexQueue/{requestId} {
+        allow get: if isValidId(studioId) && isValidId(requestId);
+        allow list: if isValidId(studioId) && (isStaff() || (isAuthenticated() && resource.data.userId == request.auth.uid));
+        allow create: if isValidId(studioId) && isValidId(requestId) &&
+          isValidRadioDuplexRequest(request.resource.data, requestId) &&
+          request.resource.data.status == 'WAITING' &&
+          isCallerOwner(request.resource.data.userId);
+        allow update: if isValidId(studioId) && isValidId(requestId) &&
+          isValidRadioDuplexRequest(request.resource.data, requestId) && (
+            isStaff() ||
+            (
+              isCallerOwner(resource.data.userId) &&
+              request.resource.data.userId == resource.data.userId &&
+              request.resource.data.sessionId == resource.data.sessionId &&
+              request.resource.data.createdAt == resource.data.createdAt &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['offerSdp', 'offerType', 'micMuted', 'status', 'updatedAt']) &&
+              request.resource.data.status in ['WAITING', 'CONNECTING', 'ENDED']
+            )
+          );
+        allow delete: if isValidId(studioId) && isValidId(requestId) && isStaff();
+
+        match /iceCandidates/{candidateId} {
+          allow get: if isValidId(studioId) && isValidId(requestId) && isValidId(candidateId) && (isStaff() || resource.data.sender == 'host');
+          allow list: if isValidId(studioId) && isValidId(requestId) && (isStaff() || resource.data.sender == 'host');
+          allow create: if isValidId(studioId) && isValidId(requestId) && isValidId(candidateId) &&
+            isValidRadioIceCandidate(request.resource.data, candidateId) &&
+            ((isStaff() && request.resource.data.sender == 'host') || request.resource.data.sender == 'guest');
+          allow update: if false;
+          allow delete: if isValidId(studioId) && isValidId(requestId) && isValidId(candidateId) && isStaff();
+        }
+      }
+    }
+
+    // Default deny for all other collections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

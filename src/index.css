@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+@layer utilities {
+  /* Hide scrollbar for Chrome, Safari and Opera */
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  /* Hide scrollbar for IE, Edge and Firefox */
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+/* Assurer un conteneur 100% responsive, sans débordement horizontal ni blocage du défilement vertical */
+html {
+  width: 100%;
+  max-width: 100%;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: clip;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  -webkit-text-size-adjust: 100%;
+  touch-action: pan-y pinch-zoom;
+  overscroll-behavior-y: contain;
+}
+
+body, #root, #app {
+  width: 100%;
+  max-width: 100%;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: clip;
+  background-color: #fafaf9;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: pan-y pinch-zoom;
+}
+
+/* Optimisation de rendu pour les éléments de liste et messages volumineux */
+.content-auto-render {
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 120px;
+}
+
+/* Conteneur principal fluide et adapté à tous les écrans (320px -> 1440px+) */
+.veenem-full-layout {
+  width: 100%;
+  max-width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+}
+
+/* Sécurité anti-débordement universelle pour conteneurs et médias */
+img, svg, video, canvas, audio, iframe, embed, object {
+  max-width: 100%;
+}
+
+/* Casser les longs mots/liens sans provoquer d'overflow */
+p, span, h1, h2, h3, h4, h5, h6, strong, em, button, a {
+  overflow-wrap: break-word;
+}
+

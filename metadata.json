@@ -1,0 +1,10 @@
+{
+  "name": "Bloc Mind Fast — BlocMonde TV 26",
+  "description": "Assistant IA officiel et plateforme d\u0027investigation patriotique de BlocMonde TV 26 — Patriotisme à vie 🇧🇫. Information vérifiée sur le Burkina Faso et l\u0027AES, traque des infox et promotion de la souveraineté.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

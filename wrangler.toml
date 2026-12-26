@@ -1,0 +1,9 @@
+# Configuration Cloudflare Pages pour VEENEM – BlocMonde TV 26
+# Déploiement gratuit sans carte bancaire via dépôt GitHub connecté à Cloudflare Pages.
+name = "veenem-blocmondetv26"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "dist"
+
+# Remarque : définissez la variable BACKEND_ORIGIN (URL HTTPS du backend gratuit, ex. Render Free)
+# dans le tableau de bord Cloudflare Pages → Settings → Environment variables.
+# Ne placez JAMAIS de clé API secrète dans ce fichier.

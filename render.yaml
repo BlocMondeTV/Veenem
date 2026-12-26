@@ -1,0 +1,61 @@
+# Blueprint Render Free — Backend VEENEM (BlocMonde TV 26)
+# Offre 100 % gratuite (plan: free) — aucune carte bancaire requise pour un service Web Free.
+# IMPORTANT : ne placez JAMAIS de clé secrète dans ce fichier. Renseignez les valeurs dans Render → Environment.
+
+services:
+  - type: web
+    name: veenem-bmt26-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      # URL publique de votre frontend Cloudflare Pages (ex. https://veenem-blocmondetv26.pages.dev)
+      - key: APP_URL
+        sync: false
+      - key: PUBLIC_APP_URL
+        sync: false
+      # Origine(s) autorisée(s) pour CORS strict & WebSockets (ex. https://veenem-blocmondetv26.pages.dev)
+      - key: ALLOWED_CORS_ORIGINS
+        sync: false
+      # Clés IA côté serveur uniquement (aucune clé exposée côté navigateur)
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite
+      # Sécurité administrateur
+      - key: ADMIN_PIN
+        sync: false
+      - key: ADMIN_SECRET_KEY
+        sync: false
+      - key: BDI_ENCRYPTION_KEY
+        sync: false
+      # Connecteurs optionnels (paiements, TURN WebRTC, réseaux sociaux)
+      - key: CINETPAY_API_KEY
+        sync: false
+      - key: CINETPAY_SITE_ID
+        sync: false
+      - key: CINETPAY_SECRET_KEY
+        sync: false
+      - key: CINETPAY_MODE
+        value: live
+      - key: LIGDICASH_API_KEY
+        sync: false
+      - key: LIGDICASH_AUTH_TOKEN
+        sync: false
+      - key: LIGDICASH_PLATFORM
+        value: live
+      - key: TURN_SERVER_URL
+        sync: false
+      - key: TURN_USERNAME
+        sync: false
+      - key: TURN_CREDENTIAL
+        sync: false
+      - key: TURN_SHARED_SECRET
+        sync: false

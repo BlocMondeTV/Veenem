@@ -1,0 +1,19 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+!.env.frontend.example
+.dev.vars
+.wrangler/
+.backups/
+*.tar.gz
+# Données locales sensibles (clés VAPID, sessions admin, historiques et transactions)
+data/
+# Certificats et clés privées
+*.pem
+*.key
+service-account*.json

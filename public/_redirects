@@ -1,0 +1,3 @@
+# Redirection SPA Cloudflare Pages pour toutes les routes frontend (React)
+# Note : Cloudflare Pages traite automatiquement /functions/api/[[path]].ts en priorité avant _redirects.
+/*  /index.html  200
