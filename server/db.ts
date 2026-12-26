@@ -2804,7 +2804,10 @@ export async function getDatabase() {
         const dbFile = path.join(dataDir, "bmt26_database.json");
         dbFilePath = dbFile;
         const created = await JSONFilePreset<DatabaseSchema>(dbFile, DEFAULT_DB);
-        // Écriture atomique compacte (JSON minifié) au lieu de pretty-print 11+ MB
+        // Écriture atomique compacte (JSON minifié) + copie de sauvegarde tournante (max 1 fois / 5 min)
+        let lastRollingBackupAt = 0;
+        const backupDir = path.join(dataDir, "backups");
+        const rollingBackupFile = path.join(backupDir, "bmt26_database.latest.json");
         rawDbWrite = async () => {
           const serialized = JSON.stringify(created.data);
           const tmpFile = `${dbFile}.tmp`;
@@ -2812,6 +2815,19 @@ export async function getDatabase() {
           await fs.promises.rename(tmpFile, dbFile);
           lastKnownDbSizeBytes = Buffer.byteLength(serialized, "utf8");
           lastDbStatCheckedAt = Date.now();
+          if (Date.now() - lastRollingBackupAt > 5 * 60 * 1000) {
+            lastRollingBackupAt = Date.now();
+            try {
+              if (!fs.existsSync(backupDir)) {
+                fs.mkdirSync(backupDir, { recursive: true });
+              }
+              const bTmp = `${rollingBackupFile}.tmp`;
+              await fs.promises.writeFile(bTmp, serialized, "utf8");
+              await fs.promises.rename(bTmp, rollingBackupFile);
+            } catch {
+              // Non bloquant : la sauvegarde principale reste atomique
+            }
+          }
         };
         created.write = async () => {
           if (dbWriteInFlight) {

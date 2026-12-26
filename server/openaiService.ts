@@ -151,24 +151,50 @@ Ne présente jamais une supposition comme un fait avéré.`;
       }
     } catch (responsesErr: any) {
       clearTimeout(timer);
-      console.info(`[OpenAI Responses API] Basculement vers Chat Completions: ${responsesErr?.message || responsesErr}`);
+      const rMsg = String(responsesErr?.message || responsesErr || "");
+      const rLower = rMsg.toLowerCase();
+      const rStatus = Number(responsesErr?.status || 0);
+      if (
+        rStatus === 401 ||
+        rStatus === 403 ||
+        rStatus === 429 ||
+        rLower.includes("insufficient_quota") ||
+        rLower.includes("rate_limit") ||
+        rLower.includes("exceeded your current quota")
+      ) {
+        return {
+          text: "",
+          sources: [],
+          model: preferredModel,
+          searchUsed: false,
+          quotaExceeded: rStatus === 429 || rLower.includes("quota") || rLower.includes("rate_limit"),
+          errorMessage:
+            rStatus === 401 || rStatus === 403
+              ? "Clé API OpenAI refusée (401/403)."
+              : "Quota OpenAI atteint ou épuisé (429 / insufficient_quota).",
+        };
+      }
+      console.info(`[OpenAI Responses API] Basculement vers Chat Completions: ${rMsg.slice(0, 140)}`);
     }
   } catch (err) {
     // Continue vers le fallback Chat Completions
   }
 
-  // 2. Fallback avec Chat Completions standard OpenAI (avec basculement modèle)
+  // 2. Fallback avec Chat Completions standard OpenAI (avec timeout et court-circuit quota)
   let lastError: any = null;
   for (const modelToTry of candidateModels) {
     try {
-      const completion = await client.chat.completions.create({
-        model: modelToTry,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: query },
-        ],
-        temperature: 0.3,
-      });
+      const completion = await client.chat.completions.create(
+        {
+          model: modelToTry,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: query },
+          ],
+          temperature: 0.3,
+        },
+        { signal: AbortSignal.timeout(timeoutMs) }
+      );
 
       const content = completion.choices[0]?.message?.content || "";
       if (!content) continue;

@@ -895,8 +895,18 @@ export async function processCinetPayWebhook(
         return { success: false, message: "Identifiant de site (site_id) non concordant." };
       }
 
-      // Vérification obligatoire de la signature HMAC x-token lorsqu'une clé secrète et un en-tête sont présents
-      if (secretKey && xTokenHeader) {
+      // Vérification obligatoire de la signature HMAC x-token lorsqu'une clé secrète serveur est configurée
+      if (secretKey) {
+        if (!xTokenHeader || !String(xTokenHeader).trim()) {
+          await appendPaymentAuditLog({
+            transactionId: tx.id,
+            provider: "cinetpay",
+            event: "signature_missing",
+            status: tx.status,
+            message: "En-tête x-token absent alors que CINETPAY_SECRET_KEY est configurée.",
+          });
+          return { success: false, message: "Signature HMAC CinetPay (x-token) manquante." };
+        }
         const signaturePayload = [
           body.cpm_site_id ?? "",
           body.cpm_trans_id ?? "",
@@ -931,6 +941,14 @@ export async function processCinetPayWebhook(
           });
           return { success: false, message: "Signature HMAC CinetPay (x-token) invalide." };
         }
+      } else {
+        await appendPaymentAuditLog({
+          transactionId: tx.id,
+          provider: "cinetpay",
+          event: "signature_secret_unconfigured",
+          status: tx.status,
+          message: "CINETPAY_SECRET_KEY absente : vérification serveur-à-serveur /payment/check exigée.",
+        });
       }
 
       const isSandbox =
@@ -1820,3 +1838,42 @@ export async function requestPaymentRefund(params: {
     };
   });
 }
+
+export function getPaymentIntegrationReadiness() {
+  const cinetpayKey = (process.env.CINETPAY_API_KEY || process.env.CINETPAY_KEY || "").trim();
+  const cinetpaySite = (process.env.CINETPAY_SITE_ID || process.env.CINETPAY_SITE || "").trim();
+  const cinetpaySecret = (process.env.CINETPAY_SECRET_KEY || "").trim();
+  const cinetpayMode = (process.env.CINETPAY_MODE || "live").trim().toLowerCase() === "sandbox" ? "sandbox" : "live";
+
+  const ligdiKey = (process.env.LIGDICASH_API_KEY || "").trim();
+  const ligdiToken = (process.env.LIGDICASH_AUTH_TOKEN || "").trim();
+  const ligdiPlatform = (process.env.LIGDICASH_PLATFORM || "live").trim().toLowerCase() === "sandbox" ? "sandbox" : "live";
+
+  return {
+    cinetpay: {
+      configured: Boolean(cinetpayKey && cinetpaySite && isCinetPayMerchantValid(cinetpayKey, cinetpaySite)),
+      hasApiKey: Boolean(cinetpayKey),
+      hasSiteId: Boolean(cinetpaySite),
+      hasWebhookSecret: Boolean(cinetpaySecret),
+      mode: cinetpayMode,
+      webhookPath: "/api/payments/cinetpay-notify",
+      missingEnvVars: [
+        !cinetpayKey ? "CINETPAY_API_KEY" : null,
+        !cinetpaySite ? "CINETPAY_SITE_ID" : null,
+        !cinetpaySecret ? "CINETPAY_SECRET_KEY" : null,
+      ].filter(Boolean) as string[],
+    },
+    ligdicash: {
+      configured: Boolean(ligdiKey && ligdiToken),
+      hasApiKey: Boolean(ligdiKey),
+      hasAuthToken: Boolean(ligdiToken),
+      platform: ligdiPlatform,
+      webhookPath: "/api/payments/ligdicash-notify",
+      missingEnvVars: [
+        !ligdiKey ? "LIGDICASH_API_KEY" : null,
+        !ligdiToken ? "LIGDICASH_AUTH_TOKEN" : null,
+      ].filter(Boolean) as string[],
+    },
+  };
+}
+

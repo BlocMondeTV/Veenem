@@ -41,15 +41,46 @@ export class NotificationHelper {
     };
   }
 
-  public static async requestPermission(): Promise<boolean> {
+  public static getDetailedStatus() {
+    if (typeof window === "undefined") {
+      return {
+        isSupported: false,
+        pushSupported: false,
+        permission: "unsupported" as const,
+        isIos: false,
+        isStandalone: false,
+        needsInstallForIosPush: false,
+      };
+    }
+    const ua = navigator.userAgent || "";
+    const isIos = /iPad|iPhone|iPod/.test(ua);
+    const isStandalone =
+      Boolean((navigator as any).standalone) ||
+      Boolean(window.matchMedia?.("(display-mode: standalone)")?.matches);
+    const pushSupported = "serviceWorker" in navigator && "PushManager" in window;
+    const isSupported = "Notification" in window;
+    return {
+      isSupported,
+      pushSupported,
+      permission: isSupported ? Notification.permission : ("unsupported" as const),
+      isIos,
+      isStandalone,
+      needsInstallForIosPush: isIos && !isStandalone,
+    };
+  }
+
+  public static async requestPermission(userId = "anonymous_user"): Promise<boolean> {
     if (!this.isSupported()) return false;
 
     try {
       const permission = await Notification.requestPermission();
       if (permission === "granted") {
         localStorage.setItem(this.STORAGE_KEY, "true");
-        // Auto-subscribe to Web Push via Service Worker
-        await this.subscribeToPush();
+        // Auto-subscribe to Web Push via Service Worker (skips silently on non-standalone iOS)
+        const details = this.getDetailedStatus();
+        if (details.pushSupported && !details.needsInstallForIosPush) {
+          await this.subscribeToPush(userId);
+        }
         return true;
       }
     } catch (e) {

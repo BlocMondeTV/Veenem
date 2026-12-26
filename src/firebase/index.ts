@@ -37,13 +37,13 @@ export const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getA
 // Initialize Auth
 export const auth = getAuth(app);
 
-// Initialize Firestore with specific database ID and auto-detected long polling for Cloud Run / iframe / mobile proxy compatibility
+// Initialize Firestore with explicit database ID and forced long polling so iframe, Cloud Run proxy, and mobile networks avoid stalled WebChannel streams
 function createFirestoreInstance() {
   try {
     return initializeFirestore(
       app,
       {
-        experimentalAutoDetectLongPolling: true,
+        experimentalForceLongPolling: true,
         ignoreUndefinedProperties: true,
       },
       firebaseConfig.firestoreDatabaseId || undefined
@@ -120,11 +120,50 @@ export function handleFirestoreError(
 let inFlightConnectionCheck: Promise<boolean> | null = null;
 let lastConnectionResult: { ok: boolean; at: number } | null = null;
 
-export async function validateFirestoreConnection(): Promise<boolean> {
+interface RestPreflightResult {
+  reachable: boolean;
+  status?: number;
+  reason?: string;
+}
+
+// Fast REST :batchGet preflight (returns HTTP 200 for missing docs, avoiding 404 noise)
+// so blocked/unreachable networks skip opening a stalled Listen/channel watch stream on boot.
+async function probeFirestoreRestReachability(timeoutMs = 4000): Promise<RestPreflightResult> {
+  if (typeof fetch !== "function" || !firebaseConfig.projectId || !firebaseConfig.apiKey) {
+    return { reachable: true };
+  }
+  const databaseId = firebaseConfig.firestoreDatabaseId || "(default)";
+  const docName = `projects/${firebaseConfig.projectId}/databases/${databaseId}/documents/test/connection`;
+  const url = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${encodeURIComponent(databaseId)}/documents:batchGet?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+
+  const controller = new AbortController();
+  const abortTimer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ documents: [docName] }),
+      signal: controller.signal,
+    });
+    if (res.status === 200 || res.status === 403 || res.status === 404) {
+      return { reachable: true, status: res.status };
+    }
+    return { reachable: false, status: res.status, reason: `HTTP ${res.status}` };
+  } catch (error) {
+    const isAbort = error instanceof Error && error.name === "AbortError";
+    const reason = isAbort ? `timeout (${timeoutMs}ms)` : error instanceof Error ? error.message : String(error);
+    return { reachable: false, reason };
+  } finally {
+    clearTimeout(abortTimer);
+  }
+}
+
+export async function validateFirestoreConnection(force = false): Promise<boolean> {
   if (typeof navigator !== "undefined" && !navigator.onLine) {
+    lastConnectionResult = { ok: false, at: Date.now() };
     return false;
   }
-  if (lastConnectionResult && Date.now() - lastConnectionResult.at < 15000) {
+  if (!force && lastConnectionResult && Date.now() - lastConnectionResult.at < 15000) {
     return lastConnectionResult.ok;
   }
   if (inFlightConnectionCheck) {
@@ -132,10 +171,20 @@ export async function validateFirestoreConnection(): Promise<boolean> {
   }
 
   inFlightConnectionCheck = (async () => {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     try {
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Connection timeout")), 8000)
-      );
+      const preflight = await probeFirestoreRestReachability(4000);
+      if (!preflight.reachable) {
+        console.warn(
+          `Firestore REST preflight unreachable (${preflight.reason || preflight.status || "unknown"}), operating in offline fallback until reconnection.`
+        );
+        lastConnectionResult = { ok: false, at: Date.now() };
+        return false;
+      }
+
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error("Connection timeout")), 12000);
+      });
       await Promise.race([
         getDocFromServer(doc(db, "test", "connection")),
         timeoutPromise,
@@ -143,12 +192,24 @@ export async function validateFirestoreConnection(): Promise<boolean> {
       lastConnectionResult = { ok: true, at: Date.now() };
       return true;
     } catch (error) {
-      if (error instanceof Error && error.message.includes("the client is offline")) {
-        console.warn("Firestore offline notice: please verify your Firebase configuration or network.");
+      const code = (error as { code?: string })?.code;
+      const msg = error instanceof Error ? error.message : String(error);
+      if (
+        code === "unavailable" ||
+        msg.includes("the client is offline") ||
+        msg.includes("Could not reach Cloud Firestore backend") ||
+        msg.includes("Connection timeout")
+      ) {
+        console.warn(
+          "Firestore REST API reachable, but real-time WebChannel stream delayed/timed out; operating in offline fallback until reconnection."
+        );
+      } else {
+        console.warn("Firestore connection check notice:", msg);
       }
       lastConnectionResult = { ok: false, at: Date.now() };
       return false;
     } finally {
+      if (timeoutId) clearTimeout(timeoutId);
       inFlightConnectionCheck = null;
     }
   })();

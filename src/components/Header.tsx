@@ -34,6 +34,7 @@ interface HeaderProps {
   onOpenSuggestion?: () => void;
   onOpenRating?: () => void;
   onOpenSubscription?: () => void;
+  onOpenShare?: () => void;
   activeTab?: string;
   onSelectTab?: (tab: string) => void;
   isRetracted?: boolean;
@@ -48,6 +49,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSuggestion,
   onOpenRating,
   onOpenSubscription,
+  onOpenShare,
   activeTab = "home",
   onSelectTab,
   isRetracted = false,
@@ -173,10 +175,15 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   const handleShareApp = async () => {
+    if (onOpenShare) {
+      setShowMoreMenu(false);
+      onOpenShare();
+      return;
+    }
     const shareUrl = getAppPublicUrl();
     const shareData = {
-      title: "Veenem — BlocMonde TV 26",
-      text: "Veenem, assistant d'information et d'analyse géopolitique propulsé par BlocMonde TV 26. Burkina Faso, Confédération de l'AES et International.",
+      title: "VEENEM — L'intelligence au service de l'information.",
+      text: "VEENEM, assistant intelligent d'information, de recherche et d'analyse géopolitique de BlocMonde TV 26. Une plateforme internationale au service de l'information, du Burkina Faso, de la Confédération de l'AES et du monde.",
       url: shareUrl,
     };
 
@@ -344,6 +351,19 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <BarChart3 className={`w-4 h-4 shrink-0 ${activeTab === "dashboard" ? "text-[#FCD116]" : "text-amber-600"}`} />
             <span className="hidden min-[430px]:inline">Tableau</span>
+          </button>
+
+          {/* Prominent PARTAGER VEENEM button (desktop & tablet) */}
+          <button
+            type="button"
+            onClick={handleShareApp}
+            className="hidden sm:inline-flex items-center justify-center gap-1.5 px-3 min-h-[36px] rounded-xl bg-[#009E49] hover:bg-[#00853e] text-white text-[11px] font-black tracking-wide uppercase transition cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
+            title="PARTAGER VEENEM — Facebook, WhatsApp, Messenger, Telegram, SMS, QR Code"
+            aria-label="PARTAGER VEENEM"
+          >
+            <Share2 className="w-3.5 h-3.5 shrink-0" />
+            <span className="lg:hidden">Partager</span>
+            <span className="hidden lg:inline">PARTAGER VEENEM</span>
           </button>
 
           {/* Notification Center Bell Button */}

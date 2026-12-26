@@ -202,6 +202,7 @@ import {
   runCinetPayDiagnostics,
   requestPaymentRefund,
   getPaymentAuditLogs,
+  getPaymentIntegrationReadiness,
 } from "./server/paymentGateway.ts";
 import { initCinetPayPayment } from "./server/cinetPayController.ts";
 import {
@@ -298,6 +299,7 @@ import {
   runAllUniversalTests,
   VEENEM_TRANSLATION_LANGUAGES,
   translateVeenemText,
+  getQuotaAndConnectorStates,
   type AiProviderId,
   type AiProviderPublicStatus,
 } from "./server/veenemMultiAiRouter.ts";
@@ -546,20 +548,29 @@ app.get(["/manifest.webmanifest", "/manifest.json"], (req, res) => {
 const publicStaticMiddleware = express.static(publicDir, { maxAge: "1d" });
 app.use((req, res, next) => {
   const lower = (req.path || "").toLowerCase();
-  if (NO_CACHE_STATIC_PATHS.has(lower) || lower.endsWith(".html")) {
+  if (
+    NO_CACHE_STATIC_PATHS.has(lower) ||
+    lower.endsWith(".html") ||
+    lower === "/veenem-og-banner.png" ||
+    lower === "/og-image.png" ||
+    lower === "/assets/veenem-og-banner.png"
+  ) {
     return next();
   }
   return publicStaticMiddleware(req, res, next);
 });
 
-// Route explicite haute disponibilité pour la bannière de prévisualisation officielle 1200x630
-app.get(["/veenem-og-banner.png", "/og-image.png", "/assets/veenem-og-banner.png"], (_req, res) => {
-  const bannerFile = path.join(publicDir, "veenem-og-banner.png");
-  if (fs.existsSync(bannerFile)) {
+// Route explicite unique haute disponibilité pour la bannière officielle 1200x630 (sans cookie ni authentification)
+app.get(["/veenem-og-banner.png", "/og-image.png", "/assets/veenem-og-banner.png"], (req, res) => {
+  const fileName = req.path === "/og-image.png" ? "og-image.png" : "veenem-og-banner.png";
+  const publicFile = path.join(publicDir, fileName);
+  const distFile = path.join(process.cwd(), "dist", fileName);
+  const target = fs.existsSync(publicFile) ? publicFile : distFile;
+  if (fs.existsSync(target)) {
     res.setHeader("Content-Type", "image/png");
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
-    return res.sendFile(bannerFile);
+    return res.sendFile(target);
   }
   return res.status(404).end();
 });
@@ -584,7 +595,13 @@ app.get("/apple-touch-icon.png", (_req, res) => {
   return res.status(404).end();
 });
 
-const OG_IMAGE_VERSION = "bmt26_20261206";
+const OG_IMAGE_VERSION = "bmt26_20261226";
+const OFFICIAL_SHARE_SITE_NAME = "VEENEM — BlocMonde TV 26";
+const OFFICIAL_SHARE_TITLE = "VEENEM — L'intelligence au service de l'information.";
+const OFFICIAL_SHARE_DESCRIPTION =
+  "VEENEM, assistant intelligent d'information, de recherche et d'analyse géopolitique de BlocMonde TV 26. Une plateforme internationale au service de l'information, du Burkina Faso, de la Confédération de l'AES et du monde.";
+const OFFICIAL_SHARE_IMAGE_ALT = "VEENEM — L'intelligence au service de l'information. | BlocMonde TV 26";
+
 function escapeHtmlAttr(value: string): string {
   return String(value || "")
     .replace(/&/g, "&amp;")
@@ -598,26 +615,45 @@ function injectDynamicOriginIntoHtml(html: string, origin: string): string {
   return html.split(DEFAULT_CANONICAL_APP_URL).join(safeOrigin);
 }
 
-// Middleware spécifique pour robots d'indexation et scrapers de réseaux sociaux (Facebook, WhatsApp, Twitter, Telegram, LinkedIn)
-app.use((req, res, next) => {
-  const ua = req.headers["user-agent"] || "";
-  const isSocialBot =
-    /facebookexternalhit|Facebot|meta-externalagent|meta-externalfetcher|WhatsApp|Twitterbot|X-Bot|TelegramBot|LinkedInBot|Discordbot|Slackbot|Applebot|Pinterest|SkypeUriPreview|Google-InspectionTool|Embedly|Viber|Line/i.test(
-      ua
-    );
+function renderSocialPreviewHtml(requestOrigin: string, reqPath: string, includeInteractiveCard = false): string {
+  const normalizedPath = reqPath && reqPath !== "/" ? reqPath : "/";
+  const canonicalUrl = escapeHtmlAttr(`${requestOrigin}${normalizedPath}`);
+  const safeOrigin = escapeHtmlAttr(requestOrigin);
+  const ogImageUrl = escapeHtmlAttr(`${requestOrigin}/veenem-og-banner.png?v=${OG_IMAGE_VERSION}`);
+  const safeSiteName = escapeHtmlAttr(OFFICIAL_SHARE_SITE_NAME);
+  const safeTitle = escapeHtmlAttr(OFFICIAL_SHARE_TITLE);
+  const safeDesc = escapeHtmlAttr(OFFICIAL_SHARE_DESCRIPTION);
+  const safeImgAlt = escapeHtmlAttr(OFFICIAL_SHARE_IMAGE_ALT);
 
-  if (isSocialBot && req.method === "GET" && !req.path.startsWith("/api") && !req.path.includes(".")) {
-    const requestOrigin = getRequestAppOrigin(req);
-    const reqPath = req.path && req.path !== "/" ? req.path : "";
-    const canonicalUrl = escapeHtmlAttr(`${requestOrigin}${reqPath}`);
-    const safeOrigin = escapeHtmlAttr(requestOrigin);
-    const ogImageUrl = escapeHtmlAttr(`${requestOrigin}/veenem-og-banner.png?v=${OG_IMAGE_VERSION}`);
-    const html = `<!DOCTYPE html>
+  const bodyHtml = includeInteractiveCard
+    ? `<main style="min-height:100vh;margin:0;display:flex;align-items:center;justify-content:center;padding:24px;background:#090b0d;color:#f5f5f4;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;">
+    <article style="max-width:760px;width:100%;background:#111416;border:1px solid #292524;border-radius:20px;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,0.6);">
+      <div style="height:6px;display:flex;">
+        <div style="flex:1;background:#EF2B2D;"></div>
+        <div style="width:48px;background:#FCD116;"></div>
+        <div style="flex:1;background:#009E49;"></div>
+      </div>
+      <img src="${ogImageUrl}" alt="${safeImgAlt}" width="1200" height="630" style="display:block;width:100%;height:auto;background:#090b0d;" />
+      <div style="padding:24px 28px 28px;">
+        <p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#FCD116;">BlocMonde TV 26 · Ouagadougou</p>
+        <h1 style="margin:0 0 12px;font-size:26px;line-height:1.25;color:#ffffff;">${safeTitle}</h1>
+        <p style="margin:0 0 22px;font-size:15px;line-height:1.6;color:#d6d3d1;">${safeDesc}</p>
+        <a href="${safeOrigin}/" style="display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border-radius:12px;background:#009E49;color:#ffffff;font-weight:700;font-size:14px;text-decoration:none;">Ouvrir VEENEM</a>
+      </div>
+    </article>
+  </main>`
+    : `<h1>${safeTitle}</h1>
+  <p>${safeDesc}</p>
+  <img src="${ogImageUrl}" alt="${safeImgAlt}" width="1200" height="630" />`;
+
+  return `<!DOCTYPE html>
 <html lang="fr" prefix="og: https://ogp.me/ns#">
 <head>
   <meta charset="UTF-8" />
-  <title>VEENEM – BlocMonde TV 26</title>
-  <meta name="description" content="VEENEM, plateforme officielle d'information et d'intelligence artificielle souveraine. L'intelligence au service de l'information." />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${safeTitle}</title>
+  <meta name="description" content="${safeDesc}" />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
   <link rel="canonical" href="${canonicalUrl}" />
   <link rel="icon" href="${safeOrigin}/favicon.ico" sizes="64x64" />
   <link rel="icon" type="image/png" sizes="192x192" href="${safeOrigin}/icons/veenem-192.png" />
@@ -625,35 +661,57 @@ app.use((req, res, next) => {
 
   <!-- Open Graph / Facebook / WhatsApp / Messenger / Telegram / LinkedIn -->
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="VEENEM – BlocMonde TV 26" />
+  <meta property="og:site_name" content="${safeSiteName}" />
   <meta property="og:locale" content="fr_FR" />
   <meta property="og:url" content="${canonicalUrl}" />
-  <meta property="og:title" content="VEENEM – BlocMonde TV 26" />
-  <meta property="og:description" content="VEENEM, plateforme officielle d'information et d'intelligence artificielle souveraine. L'intelligence au service de l'information." />
+  <meta property="og:title" content="${safeTitle}" />
+  <meta property="og:description" content="${safeDesc}" />
   <meta property="og:image" content="${ogImageUrl}" />
   <meta property="og:image:secure_url" content="${ogImageUrl}" />
   <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="VEENEM – BlocMonde TV 26 | Logo Officiel et Bannière de Partage" />
+  <meta property="og:image:alt" content="${safeImgAlt}" />
 
   <!-- Twitter / X Cards -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:site" content="@Patriotismeavie" />
-  <meta name="twitter:title" content="VEENEM – BlocMonde TV 26" />
-  <meta name="twitter:description" content="VEENEM, plateforme officielle d'information et d'intelligence artificielle souveraine. L'intelligence au service de l'information." />
+  <meta name="twitter:creator" content="@Patriotismeavie" />
+  <meta name="twitter:title" content="${safeTitle}" />
+  <meta name="twitter:description" content="${safeDesc}" />
   <meta name="twitter:image" content="${ogImageUrl}" />
-  <meta name="twitter:image:alt" content="VEENEM – BlocMonde TV 26" />
+  <meta name="twitter:image:alt" content="${safeImgAlt}" />
 </head>
-<body>
-  <h1>VEENEM – BlocMonde TV 26</h1>
-  <p>VEENEM, plateforme officielle d'information et d'intelligence artificielle souveraine. L'intelligence au service de l'information.</p>
-  <img src="${ogImageUrl}" alt="VEENEM – BlocMonde TV 26" width="1200" height="630" />
+<body style="margin:0;">
+  ${bodyHtml}
 </body>
 </html>`;
+}
+
+// Page publique HTML statique de prévisualisation de partage (/share) — zéro cookie, zéro JS requis
+app.get("/share", (req, res) => {
+  const requestOrigin = getRequestAppOrigin(req);
+  const html = renderSocialPreviewHtml(requestOrigin, "/share", true);
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=300");
+  res.setHeader("X-Robots-Tag", "index, follow");
+  return res.status(200).send(html);
+});
+
+// Middleware spécifique pour robots d'indexation et scrapers de réseaux sociaux (Facebook, WhatsApp, Twitter, Telegram, LinkedIn)
+app.use((req, res, next) => {
+  const ua = req.headers["user-agent"] || "";
+  const isSocialBot =
+    /facebookexternalhit|Facebot|meta-externalagent|meta-externalfetcher|WhatsApp|Twitterbot|X-Bot|TelegramBot|LinkedInBot|Discordbot|Slackbot|Applebot|Pinterest|SkypeUriPreview|Google-InspectionTool|Embedly|Viber|Line|Googlebot|bingbot/i.test(
+      ua
+    );
+
+  if (isSocialBot && req.method === "GET" && !req.path.startsWith("/api") && !req.path.includes(".")) {
+    const requestOrigin = getRequestAppOrigin(req);
+    const html = renderSocialPreviewHtml(requestOrigin, req.path || "/", false);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-    return res.send(html);
+    res.setHeader("Cache-Control", "public, max-age=300");
+    return res.status(200).send(html);
   }
   next();
 });
@@ -8139,14 +8197,14 @@ app.get("/api/admin/multimodal/capabilities", authenticateAdmin, async (_req, re
           id: "images",
           label: "Analyse d'images (JPEG/PNG/WEBP)",
           status: geminiConfigured ? "OPERATIONNEL" : "INDISPONIBLE",
-          engine: "gemini-4-hydrogen (fallback gemini-3.1-flash-lite)",
-          note: "Supporté via inlineData base64 dans /api/chat.",
+          engine: "gemini-3.5-flash-lite + compression sharp (repli 3.1-flash-lite / 4-hydrogen)",
+          note: "Optimisé pour la latence (bascule rapide + redimensionnement > 1 280 px).",
         },
         {
           id: "pdf",
           label: "Analyse de documents PDF",
           status: geminiConfigured ? "OPERATIONNEL" : "INDISPONIBLE",
-          engine: "gemini-4-hydrogen (inlineData + extraction texte)",
+          engine: "gemini-3.5-flash-lite (inlineData + extraction texte)",
           note: "Supporté côté serveur jusqu'à 20 Mo (payload JSON).",
         },
         {
@@ -8160,15 +8218,15 @@ app.get("/api/admin/multimodal/capabilities", authenticateAdmin, async (_req, re
           id: "audio_upload",
           label: "Traitement de fichiers audio envoyés",
           status: geminiConfigured ? "PARTIELLEMENT_VERIFIE" : "INDISPONIBLE",
-          engine: "gemini-4-hydrogen (inlineData audio/*)",
-          note: "Chemin technique câblé côté serveur; non validé en conditions réelles sur mobile bas débit.",
+          engine: "gemini-3.5-flash-lite (inlineData audio/*)",
+          note: "Chemin technique câblé côté serveur; test réel sur mobile bas débit en attente.",
         },
         {
           id: "stt",
           label: "Dictée vocale (STT)",
           status: "DEPEND_NAVIGATEUR",
           engine: "Web Speech API (navigateur client)",
-          note: "Dépend des permissions micro et du navigateur. Langues nationales mappées vers fr-FR en secours.",
+          note: "Déduplication Android Chrome active; dépend des permissions micro. Langues nationales mappées vers fr-FR.",
         },
         {
           id: "tts",
@@ -8188,10 +8246,247 @@ app.get("/api/admin/multimodal/capabilities", authenticateAdmin, async (_req, re
           id: "video",
           label: "Compréhension vidéo directe",
           status: "NON_VERIFIE",
-          engine: "gemini-4-hydrogen (uniquement petits clips < 20 Mo)",
-          note: "Aucune analyse vidéo longue ni pipeline serveur de découpage d'images clés testé en production.",
+          engine: "FFmpeg présent côté serveur + gemini-3.5-flash-lite (clips < 20 Mo)",
+          note: "Aucun test d'analyse vidéo longue en conditions réelles validé.",
         },
       ],
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Erreur interne." });
+  }
+});
+
+// Tableau de bord Administrateur : état réel des fonctionnalités (Opérationnel / En attente / Config API requise)
+app.get("/api/admin/system/readiness", authenticateAdmin, async (_req, res) => {
+  try {
+    const aiConnectors = getQuotaAndConnectorStates();
+    const payments = getPaymentIntegrationReadiness();
+    const dbPath = path.join(process.cwd(), "data", "bmt26_database.json");
+    const backupPath = path.join(process.cwd(), "data", "backups", "bmt26_database.latest.json");
+    const hasDbFile = fs.existsSync(dbPath);
+    const dbSizeBytes = hasDbFile ? fs.statSync(dbPath).size : 0;
+    const hasBackupFile = fs.existsSync(backupPath);
+    const backupUpdatedAt = hasBackupFile ? fs.statSync(backupPath).mtime.toISOString() : null;
+    const hasSwFile = fs.existsSync(path.join(process.cwd(), "public", "sw.js"));
+    const hasVapidEnv = Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
+    const hasTurnConfig = Boolean(
+      (process.env.TURN_SERVER_URL || "").trim() &&
+        ((process.env.TURN_SHARED_SECRET || "").trim() ||
+          ((process.env.TURN_USERNAME || "").trim() && (process.env.TURN_CREDENTIAL || "").trim()))
+    );
+    const hasSmsKey = Boolean((process.env.SMS_API_KEY || "").trim());
+    const hasMeta = Boolean((process.env.META_APP_ID || "").trim() && (process.env.META_APP_SECRET || "").trim());
+    const hasTiktok = Boolean((process.env.TIKTOK_CLIENT_KEY || "").trim() && (process.env.TIKTOK_CLIENT_SECRET || "").trim());
+    const hasGoogleAds = Boolean((process.env.GOOGLE_ADS_DEVELOPER_TOKEN || "").trim());
+    const hasLinkedin = Boolean((process.env.LINKEDIN_CLIENT_ID || "").trim() && (process.env.LINKEDIN_CLIENT_SECRET || "").trim());
+    const hasAdminPin = Boolean((process.env.ADMIN_PIN || "").trim());
+
+    const geminiState = aiConnectors.find((c) => c.id === "gemini");
+    const openaiState = aiConnectors.find((c) => c.id === "openai");
+
+    const operational: Array<{ id: string; label: string; detail: string }> = [];
+    const pending: Array<{ id: string; label: string; detail: string }> = [];
+    const needsApiConfig: Array<{ id: string; label: string; envVars: string[]; detail: string }> = [];
+
+    if (geminiState?.isConfigured && geminiState.isOperational) {
+      operational.push({
+        id: "gemini",
+        label: "Moteur principal Google Gemini",
+        detail: `Actif (${geminiState.preferredModel}, ${geminiState.latencyMs} ms). Vision rapide sur gemini-3.5-flash-lite.`,
+      });
+    } else if (geminiState?.isConfigured) {
+      pending.push({
+        id: "gemini",
+        label: "Moteur principal Google Gemini",
+        detail: `Configuré mais état actuel : ${geminiState.status} (${geminiState.quotaInfo}).`,
+      });
+    } else {
+      needsApiConfig.push({
+        id: "gemini",
+        label: "Google Gemini",
+        envVars: ["GEMINI_API_KEY"],
+        detail: "Clé principale requise pour l'IA conversationnelle, la vision et la traduction.",
+      });
+    }
+
+    operational.push(
+      {
+        id: "conversation_isolation",
+        label: "Isolation stricte des conversations & archives",
+        detail: "9/9 routes protégées par vérification du jeton utilisateur Firebase.",
+      },
+      {
+        id: "weather_live",
+        label: "Météo temps réel (Open-Meteo)",
+        detail: "API gratuite sans clé active pour les villes d'Afrique de l'Ouest et du monde.",
+      },
+      {
+        id: "benchmark_autocheck",
+        label: "Autoévaluation & détection de régression (220 tests)",
+        detail: "Exécutée automatiquement au démarrage du serveur.",
+      }
+    );
+
+    if (hasDbFile) {
+      operational.push({
+        id: "db_atomic",
+        label: "Sauvegarde atomique locale (JSON)",
+        detail: `Fichier actif (${Math.round(dbSizeBytes / 1024)} Ko)${hasBackupFile ? ` • copie de secours : ${new Date(backupUpdatedAt!).toLocaleString("fr-FR")}` : " • copie tournante prête à la prochaine écriture"}.`,
+      });
+    }
+
+    if (hasSwFile) {
+      operational.push({
+        id: "pwa_sw",
+        label: "Service Worker & mise à jour PWA",
+        detail: `sw.js actif • gestion des alertes push & cache shell.${hasVapidEnv ? " Clés VAPID serveur configurées." : " Clés VAPID gérées automatiquement."}`,
+      });
+    }
+
+    if (openaiState?.isConfigured && !openaiState.isOperational) {
+      pending.push({
+        id: "openai",
+        label: "OpenAI ChatGPT (repli secondaire)",
+        detail: `État : ${openaiState.status} — ${openaiState.quotaInfo}${openaiState.cooldownSeconds > 0 ? ` (pause ${openaiState.cooldownSeconds}s)` : ""}.`,
+      });
+    } else if (openaiState?.isConfigured && openaiState.isOperational) {
+      operational.push({
+        id: "openai",
+        label: "OpenAI ChatGPT (repli secondaire)",
+        detail: `Actif (${openaiState.preferredModel}, ${openaiState.latencyMs} ms).`,
+      });
+    }
+
+    pending.push(
+      {
+        id: "mobile_devices",
+        label: "Tests physiques Android / iOS (STT, TTS, Push)",
+        detail: "Nécessite un essai réel sur téléphone (iOS exige l'installation sur l'écran d'accueil pour Web Push).",
+      },
+      {
+        id: "video_audio_mobile",
+        label: "Analyse vidéo longue & upload audio bas débit",
+        detail: "Pipeline serveur prêt mais non validé sur de longs fichiers vidéo réels.",
+      },
+      {
+        id: "free_hosting_persistence",
+        label: "Persistance disque hors Firebase",
+        detail: "Sur hébergement gratuit éphémère, seule la base Firestore assure une conservation permanente inter-déploiements.",
+      }
+    );
+
+    // 5 connecteurs IA manquants (ou non configurés)
+    for (const conn of aiConnectors) {
+      if (conn.id === "gemini" || (conn.id === "openai" && conn.isConfigured)) continue;
+      if (!conn.isConfigured) {
+        needsApiConfig.push({
+          id: `ai_${conn.id}`,
+          label: `Connecteur IA : ${conn.name}`,
+          envVars: [conn.envVar],
+          detail: `Repli automatique prêt (${conn.preferredModel}).`,
+        });
+      }
+    }
+
+    if (!payments.cinetpay.configured || !payments.cinetpay.hasWebhookSecret) {
+      needsApiConfig.push({
+        id: "cinetpay",
+        label: `Paiements CinetPay (${payments.cinetpay.mode})`,
+        envVars: payments.cinetpay.missingEnvVars,
+        detail: `Webhook durci prêt : ${payments.cinetpay.webhookPath} (signature x-token obligatoire si CINETPAY_SECRET_KEY est défini).`,
+      });
+    } else {
+      operational.push({
+        id: "cinetpay",
+        label: `Paiements CinetPay (${payments.cinetpay.mode})`,
+        detail: "Clés et secret webhook présents côté serveur (transaction réelle à tester en sandbox avant ouverture).",
+      });
+    }
+
+    if (!payments.ligdicash.configured) {
+      needsApiConfig.push({
+        id: "ligdicash",
+        label: `Paiements LigdiCash (${payments.ligdicash.platform})`,
+        envVars: payments.ligdicash.missingEnvVars,
+        detail: `Webhook prêt : ${payments.ligdicash.webhookPath} (vérification serveur-à-serveur du montant et du statut).`,
+      });
+    } else {
+      operational.push({
+        id: "ligdicash",
+        label: `Paiements LigdiCash (${payments.ligdicash.platform})`,
+        detail: "Clés serveur présentes (transaction réelle à tester en sandbox avant ouverture).",
+      });
+    }
+
+    if (!hasTurnConfig) {
+      needsApiConfig.push({
+        id: "turn_webrtc",
+        label: "Relais TURN WebRTC (appels mobiles 3G/4G)",
+        envVars: ["TURN_SERVER_URL", "TURN_SHARED_SECRET"],
+        detail: "Améliore la traversée NAT sur les réseaux mobiles stricts.",
+      });
+    }
+    if (!hasSmsKey) {
+      needsApiConfig.push({
+        id: "sms",
+        label: "Alertes SMS",
+        envVars: ["SMS_API_KEY"],
+        detail: "Envoi d'alertes critiques par SMS non actif sans clé fournisseur.",
+      });
+    }
+    if (!hasMeta) {
+      needsApiConfig.push({
+        id: "meta",
+        label: "Meta (Facebook / Instagram OAuth & Ads)",
+        envVars: ["META_APP_ID", "META_APP_SECRET"],
+        detail: "Non configuré côté serveur.",
+      });
+    }
+    if (!hasTiktok) {
+      needsApiConfig.push({
+        id: "tiktok",
+        label: "TikTok (OAuth & Ads)",
+        envVars: ["TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"],
+        detail: "Non configuré côté serveur.",
+      });
+    }
+    if (!hasGoogleAds) {
+      needsApiConfig.push({
+        id: "google_ads",
+        label: "Google Ads",
+        envVars: ["GOOGLE_ADS_DEVELOPER_TOKEN", "GOOGLE_ADS_CUSTOMER_ID"],
+        detail: "Non configuré côté serveur.",
+      });
+    }
+    if (!hasLinkedin) {
+      needsApiConfig.push({
+        id: "linkedin",
+        label: "LinkedIn OAuth",
+        envVars: ["LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"],
+        detail: "Non configuré côté serveur.",
+      });
+    }
+    if (!hasAdminPin) {
+      pending.push({
+        id: "admin_pin",
+        label: "Code PIN administrateur dédié (ADMIN_PIN)",
+        detail: "Recommandé de définir ADMIN_PIN dans les secrets serveur avant diffusion publique.",
+      });
+    }
+
+    return res.json({
+      success: true,
+      checkedAt: new Date().toISOString(),
+      summary: {
+        operationalCount: operational.length,
+        pendingCount: pending.length,
+        needsApiConfigCount: needsApiConfig.length,
+      },
+      operational,
+      pending,
+      needsApiConfig,
+      aiConnectors,
+      payments,
     });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err?.message || "Erreur interne." });

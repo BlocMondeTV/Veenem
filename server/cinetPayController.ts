@@ -85,15 +85,31 @@ export async function initCinetPayPayment(req: Request, res: Response) {
       ? CINETPAY_SANDBOX_ENDPOINTS.PAYMENT_INIT
       : CINETPAY_PRODUCTION_ENDPOINTS.PAYMENT_INIT;
 
+    const ALLOWED_CURRENCIES = new Set(["XOF", "XAF", "GNF", "CDF", "USD", "EUR"]);
+    const requestedCurrency = String(req.body.currency || "XOF").trim().toUpperCase();
+    const safeCurrency = ALLOWED_CURRENCIES.has(requestedCurrency) ? requestedCurrency : "XOF";
+
+    const safeSameOriginUrl = (candidate: unknown, fallback: string): string => {
+      if (typeof candidate !== "string" || !candidate.trim()) return fallback;
+      try {
+        const baseOrigin = new URL(baseUrl).origin;
+        const parsed = new URL(candidate.trim());
+        if ((parsed.protocol === "https:" || parsed.protocol === "http:") && parsed.origin === baseOrigin) {
+          return parsed.toString();
+        }
+      } catch {}
+      return fallback;
+    };
+
     const paymentData: CinetPayPaymentRequest = {
       apikey: apiKey,
       site_id: siteId,
       amount: amount,
-      currency: req.body.currency || "XOF",
+      currency: safeCurrency,
       transaction_id: req.body.transaction_id || `BMT26-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      description: req.body.description || "Abonnement VEENEM Pro",
-      return_url: req.body.return_url || `${baseUrl}/?payment_status=success`,
-      notify_url: req.body.notify_url || `${baseUrl}/api/payments/cinetpay-notify`,
+      description: String(req.body.description || "Abonnement VEENEM Pro").slice(0, 160),
+      return_url: safeSameOriginUrl(req.body.return_url, `${baseUrl}/?payment_status=success`),
+      notify_url: safeSameOriginUrl(req.body.notify_url, `${baseUrl}/api/payments/cinetpay-notify`),
       channels: req.body.channels || "ALL",
       customer_name: req.body.customer_name || "Client",
       customer_surname: req.body.customer_surname || "BlocMonde",

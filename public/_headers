@@ -32,3 +32,11 @@
 
 /images/*
   Cache-Control: public, max-age=604800
+
+/veenem-og-banner.png
+  Cache-Control: public, max-age=86400
+  Access-Control-Allow-Origin: *
+
+/og-image.png
+  Cache-Control: public, max-age=86400
+  Access-Control-Allow-Origin: *

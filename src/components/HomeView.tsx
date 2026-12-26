@@ -54,6 +54,7 @@ const VeenemNewsAggregator = React.lazy(() =>
 interface HomeViewProps {
   onNavigate: (tab: string) => void;
   onOpenAuth: () => void;
+  onOpenShare?: () => void;
 }
 
 interface UnifiedFlashInfo {
@@ -68,7 +69,7 @@ interface UnifiedFlashInfo {
   category?: string;
 }
 
-export const HomeView: React.FC<HomeViewProps> = ({ onNavigate, onOpenAuth }) => {
+export const HomeView: React.FC<HomeViewProps> = ({ onNavigate, onOpenAuth, onOpenShare }) => {
   const [alerts, setAlerts] = useState<BroadcastAlert[]>([]);
   const [realFlashAlerts, setRealFlashAlerts] = useState<RealAlertItem[]>([]);
   const [news, setNews] = useState<any[]>([]);
@@ -126,10 +127,14 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigate, onOpenAuth }) =>
   }, []);
 
   const handleShareApp = async () => {
+    if (onOpenShare) {
+      onOpenShare();
+      return;
+    }
     const shareUrl = getAppPublicUrl();
     const shareData = {
-      title: "Veenem — BlocMonde TV 26",
-      text: "Découvrez Veenem, l'intelligence artificielle et la plateforme d'information officielle de BlocMonde TV 26. Actualités certifiées du Burkina Faso, de la Confédération de l'AES et du monde entier.",
+      title: "VEENEM — L'intelligence au service de l'information.",
+      text: "VEENEM, assistant intelligent d'information, de recherche et d'analyse géopolitique de BlocMonde TV 26. Une plateforme internationale au service de l'information, du Burkina Faso, de la Confédération de l'AES et du monde.",
       url: shareUrl,
     };
 
@@ -154,10 +159,10 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigate, onOpenAuth }) =>
   const handleShareWhatsApp = () => {
     const shareUrl = getAppPublicUrl();
     const text = encodeURIComponent(
-      `*VEENEM — BLOCMONDE TV 26*\nL'intelligence artificielle souveraine et plateforme d'information officielle du Burkina Faso & de l'AES.\n\nAccédez directement à l'application :\n${shareUrl}`
+      `*VEENEM — L'intelligence au service de l'information.*\nVEENEM, assistant intelligent d'information, de recherche et d'analyse géopolitique de BlocMonde TV 26. Une plateforme internationale au service de l'information, du Burkina Faso, de la Confédération de l'AES et du monde.\n\n${shareUrl}`
     );
     if (typeof window !== "undefined") {
-      window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank");
+      window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank", "noopener,noreferrer");
     }
   };
 
@@ -307,10 +312,20 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigate, onOpenAuth }) =>
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5 w-full md:w-auto">
+          <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+            <button
+              type="button"
+              onClick={handleShareApp}
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#009E49] hover:bg-[#00853e] text-white text-xs font-black tracking-wide uppercase flex items-center justify-center gap-2 shadow-md transition active:scale-95 cursor-pointer flex-1 sm:flex-initial whitespace-nowrap"
+              title="PARTAGER VEENEM — Facebook, WhatsApp, Messenger, Telegram, SMS, Copier le lien, QR Code"
+            >
+              <Share2 className="w-4 h-4 shrink-0" />
+              <span>PARTAGER VEENEM</span>
+            </button>
+
             <button
               onClick={() => onNavigate("dashboard")}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 text-xs font-black flex items-center justify-center gap-2 shadow-md transition active:scale-95 cursor-pointer flex-1 sm:flex-initial"
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 text-xs font-black flex items-center justify-center gap-2 shadow-md transition active:scale-95 cursor-pointer flex-1 sm:flex-initial whitespace-nowrap"
               title="Accéder au Tableau de bord principal"
             >
               <BarChart3 className="w-4 h-4 shrink-0" />
@@ -1635,11 +1650,12 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigate, onOpenAuth }) =>
             <div className="pt-2 flex flex-wrap items-center gap-3">
               <PWAInstallButton compact={false} className="py-2.5 px-4 text-xs min-h-[44px]" />
               <button
+                type="button"
                 onClick={handleShareApp}
-                className="py-2.5 px-4 bg-stone-800 hover:bg-stone-750 text-stone-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-stone-700 cursor-pointer min-h-[44px]"
+                className="py-2.5 px-4 bg-[#009E49] hover:bg-[#00853e] text-white rounded-xl text-xs font-black uppercase tracking-wide transition flex items-center gap-1.5 border border-emerald-500/40 cursor-pointer min-h-[44px]"
               >
-                <Share2 className="w-3.5 h-3.5 text-[#FCD116]" />
-                <span>Partager l'application</span>
+                <Share2 className="w-3.5 h-3.5" />
+                <span>PARTAGER VEENEM</span>
               </button>
             </div>
           </div>

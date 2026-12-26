@@ -1,6 +1,7 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { getCanonicalAppUrl } from "./publicUrl.ts";
 import OpenAI from "openai";
+import sharp from "sharp";
 import dotenv from "dotenv";
 import {
   getCompactSystemInstruction,
@@ -586,6 +587,71 @@ function trimRouterHistory(history: any[] | undefined, maxTurns = 6): any[] {
   });
 }
 
+function parseRetryAfterMs(headers: Headers | any): number | undefined {
+  try {
+    const raw =
+      typeof headers?.get === "function"
+        ? headers.get("retry-after")
+        : headers?.["retry-after"];
+    if (!raw) return undefined;
+    const asNum = Number(raw);
+    if (Number.isFinite(asNum) && asNum > 0) {
+      return Math.min(asNum * 1000, 15 * 60 * 1000);
+    }
+    const asDate = Date.parse(String(raw));
+    if (Number.isFinite(asDate) && asDate > Date.now()) {
+      return Math.min(asDate - Date.now(), 15 * 60 * 1000);
+    }
+  } catch {}
+  return undefined;
+}
+
+function isBillingOrDailyQuotaExhausted(err: any): boolean {
+  const msg = String(err?.message || err?.error?.message || err || "").toLowerCase();
+  return (
+    msg.includes("insufficient_quota") ||
+    msg.includes("billing") ||
+    msg.includes("exceeded your current quota") ||
+    msg.includes("credit balance") ||
+    isDailyQuotaExhaustedError(err)
+  );
+}
+
+async function optimizeInlineImageForGemini(inlineData: {
+  mimeType: string;
+  data: string;
+}): Promise<{ mimeType: string; data: string }> {
+  const mime = String(inlineData.mimeType || "").toLowerCase();
+  if (!mime.startsWith("image/") || mime === "image/svg+xml" || mime === "image/gif") {
+    return inlineData;
+  }
+  const approxBytes = Math.floor((inlineData.data.length * 3) / 4);
+  if (approxBytes < 350 * 1024) {
+    return inlineData;
+  }
+  try {
+    const inputBuf = Buffer.from(inlineData.data, "base64");
+    const meta = await sharp(inputBuf).metadata();
+    const maxDim = 1280;
+    const needsResize =
+      (meta.width && meta.width > maxDim) || (meta.height && meta.height > maxDim);
+    const pipeline = sharp(inputBuf).rotate();
+    if (needsResize) {
+      pipeline.resize({ width: maxDim, height: maxDim, fit: "inside", withoutEnlargement: true });
+    }
+    const outBuf = await pipeline.jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+    if (outBuf.length < inputBuf.length) {
+      return {
+        mimeType: "image/jpeg",
+        data: outBuf.toString("base64"),
+      };
+    }
+  } catch {
+    // Repli silencieux sur l'image originale si sharp ne peut pas la décoder
+  }
+  return inlineData;
+}
+
 async function queryGemini(
   prompt: string,
   systemInstruction: string,
@@ -595,14 +661,21 @@ async function queryGemini(
   if (!client) throw new Error("GEMINI_API_KEY non configurée.");
 
   const hasMultimodal = Boolean(options.attachmentData?.inlineData?.data);
-  const baseModels = !hasMultimodal
-    ? ["gemini-3.1-flash-lite", "gemini-4-hydrogen"]
-    : ["gemini-4-hydrogen", "gemini-3.1-flash-lite"];
+  const preparedInlineData =
+    hasMultimodal && options.attachmentData?.inlineData
+      ? await optimizeInlineImageForGemini(options.attachmentData.inlineData)
+      : undefined;
+
+  // Mesure réelle : gemini-3.5-flash-lite (~2,9s) et gemini-3.1-flash-lite (~4,9s) surpassent largement
+  // gemini-4-hydrogen (sujet aux 503 temporaires) pour la vision rapide et l'analyse documentaire.
+  const baseModels = hasMultimodal
+    ? ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-4-hydrogen"]
+    : ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-4-hydrogen"];
   const nowTs = Date.now();
   const activeModels = baseModels.filter((m) => (geminiModelCooldownUntil.get(m) || 0) <= nowTs);
   const cooledModels = baseModels.filter((m) => (geminiModelCooldownUntil.get(m) || 0) > nowTs);
   const uniqueCandidateModels = [...activeModels, ...cooledModels];
-  const timeoutMs = options.timeoutMs || 14000;
+  const timeoutMs = options.timeoutMs || (hasMultimodal ? 12000 : 14000);
   const trimmedHistory = trimRouterHistory(options.conversationHistory, 6);
 
   // Préparation du payload multi-parties (historique allégé aux 6 derniers tours + fichier attaché + prompt)
@@ -617,11 +690,11 @@ async function queryGemini(
 
     const userParts: any[] = [];
     if (options.attachmentData) {
-      if (options.attachmentData.inlineData?.data && options.attachmentData.inlineData?.mimeType) {
+      if (preparedInlineData?.data && preparedInlineData?.mimeType) {
         userParts.push({
           inlineData: {
-            mimeType: options.attachmentData.inlineData.mimeType,
-            data: options.attachmentData.inlineData.data,
+            mimeType: preparedInlineData.mimeType,
+            data: preparedInlineData.data,
           },
         });
       }
@@ -636,11 +709,11 @@ async function queryGemini(
   } else {
     const userParts: any[] = [];
     if (options.attachmentData) {
-      if (options.attachmentData.inlineData?.data && options.attachmentData.inlineData?.mimeType) {
+      if (preparedInlineData?.data && preparedInlineData?.mimeType) {
         userParts.push({
           inlineData: {
-            mimeType: options.attachmentData.inlineData.mimeType,
-            data: options.attachmentData.inlineData.data,
+            mimeType: preparedInlineData.mimeType,
+            data: preparedInlineData.data,
           },
         });
       }
@@ -656,11 +729,11 @@ async function queryGemini(
 
   const { result, model: usedModel } = await runGeminiCascade<{ text: string; sources: any[] }>({
     models: uniqueCandidateModels,
-    maxAttemptsPerModel: 2,
-    baseDelayMs: 450,
+    maxAttemptsPerModel: hasMultimodal ? 1 : 2,
+    baseDelayMs: 350,
     timeoutMs,
     cooldownMap: geminiModelCooldownUntil,
-    fastFailoverOnTransient: false,
+    fastFailoverOnTransient: hasMultimodal,
     logPrefix: "[Veenem Gemini]",
     runModel: async (modelToTry) => {
       const mStart = Date.now();
@@ -668,7 +741,7 @@ async function queryGemini(
         systemInstruction,
         thinkingConfig: {
           thinkingLevel:
-            modelToTry === "gemini-3.1-flash-lite"
+            modelToTry === "gemini-3.1-flash-lite" || modelToTry === "gemini-3.5-flash-lite"
               ? ThinkingLevel.MINIMAL
               : ThinkingLevel.LOW,
         },
@@ -760,8 +833,21 @@ async function queryOpenAi(
       return { text, model };
     } catch (err: any) {
       clearTimeout(timer);
+      const retryAfterMs = parseRetryAfterMs(err?.headers);
+      if (retryAfterMs) err.retryAfterMs = retryAfterMs;
       lastErr = err;
-      if (isAuthFailureMessage(String(err?.message || err)) || isQuotaOrRateLimitError(err)) throw err;
+      const errMsg = String(err?.message || err);
+      const status = Number(err?.status || 0);
+      if (
+        status === 401 ||
+        status === 402 ||
+        status === 403 ||
+        status === 429 ||
+        isAuthFailureMessage(errMsg) ||
+        isQuotaOrRateLimitError(err)
+      ) {
+        throw err;
+      }
     }
   }
   throw lastErr || new Error("OpenAI indisponible.");
@@ -819,7 +905,9 @@ async function queryClaude(
 
       if (!res.ok) {
         const errText = await res.text();
-        const err = new Error(`Claude API HTTP ${res.status}: ${errText.slice(0, 200)}`);
+        const err: any = new Error(`Claude API HTTP ${res.status}: ${errText.slice(0, 200)}`);
+        const retryAfterMs = parseRetryAfterMs(res.headers);
+        if (retryAfterMs) err.retryAfterMs = retryAfterMs;
         if (res.status === 401 || res.status === 403 || res.status === 402 || res.status === 429) throw err;
         lastErr = err;
         continue;
@@ -881,7 +969,9 @@ async function queryMistral(
 
       if (!res.ok) {
         const errText = await res.text();
-        const err = new Error(`Mistral API HTTP ${res.status}: ${errText.slice(0, 200)}`);
+        const err: any = new Error(`Mistral API HTTP ${res.status}: ${errText.slice(0, 200)}`);
+        const retryAfterMs = parseRetryAfterMs(res.headers);
+        if (retryAfterMs) err.retryAfterMs = retryAfterMs;
         if (res.status === 401 || res.status === 403 || res.status === 402 || res.status === 429) throw err;
         lastErr = err;
         continue;
@@ -943,7 +1033,9 @@ async function queryGrok(
 
       if (!res.ok) {
         const errText = await res.text();
-        const err = new Error(`xAI Grok HTTP ${res.status}: ${errText.slice(0, 200)}`);
+        const err: any = new Error(`xAI Grok HTTP ${res.status}: ${errText.slice(0, 200)}`);
+        const retryAfterMs = parseRetryAfterMs(res.headers);
+        if (retryAfterMs) err.retryAfterMs = retryAfterMs;
         if (res.status === 401 || res.status === 403 || res.status === 402 || res.status === 429) throw err;
         lastErr = err;
         continue;
@@ -1004,7 +1096,9 @@ async function queryCohere(
 
       if (!res.ok) {
         const errText = await res.text();
-        const err = new Error(`Cohere HTTP ${res.status}: ${errText.slice(0, 200)}`);
+        const err: any = new Error(`Cohere HTTP ${res.status}: ${errText.slice(0, 200)}`);
+        const retryAfterMs = parseRetryAfterMs(res.headers);
+        if (retryAfterMs) err.retryAfterMs = retryAfterMs;
         if (res.status === 401 || res.status === 403 || res.status === 402 || res.status === 429) throw err;
         lastErr = err;
         continue;
@@ -1065,7 +1159,9 @@ async function queryPerplexity(
 
       if (!res.ok) {
         const errText = await res.text();
-        const err = new Error(`Perplexity HTTP ${res.status}: ${errText.slice(0, 200)}`);
+        const err: any = new Error(`Perplexity HTTP ${res.status}: ${errText.slice(0, 200)}`);
+        const retryAfterMs = parseRetryAfterMs(res.headers);
+        if (retryAfterMs) err.retryAfterMs = retryAfterMs;
         if (res.status === 401 || res.status === 403 || res.status === 402 || res.status === 429) throw err;
         lastErr = err;
         continue;
@@ -1189,10 +1285,21 @@ async function executeProviderCall(
       state.status = "auth_failed";
       state.quotaInfo = "Authentification refusée par le fournisseur";
       state.circuitOpenUntil = Date.now() + 120000;
-    } else if (msg.includes("429") || msg.includes("quota") || msg.includes("RESOURCE_EXHAUSTED")) {
+    } else if (msg.includes("429") || msg.includes("quota") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("rate_limit")) {
+      const billingOrDaily = isBillingOrDailyQuotaExhausted(error);
+      const retryAfterMs = Number(error?.retryAfterMs) || 0;
+      const cooldownMs = billingOrDaily
+        ? 15 * 60 * 1000
+        : retryAfterMs > 0
+        ? retryAfterMs
+        : providerId === "gemini"
+        ? 5000
+        : 60000;
       state.status = "rate_limited";
-      state.quotaInfo = "Limite de requêtes / quota atteinte";
-      state.circuitOpenUntil = providerId === "gemini" ? Date.now() + 3000 : Date.now() + 30000;
+      state.quotaInfo = billingOrDaily
+        ? "Quota journalier / facturation épuisé (pause auto 15 min)"
+        : `Limite de requêtes atteinte (pause auto ${Math.round(cooldownMs / 1000)}s)`;
+      state.circuitOpenUntil = Date.now() + cooldownMs;
     } else if (
       msg.includes("500") ||
       msg.includes("502") ||
@@ -1215,6 +1322,32 @@ async function executeProviderCall(
 
     throw error;
   }
+}
+
+export function getQuotaAndConnectorStates() {
+  const now = Date.now();
+  return (Object.keys(providerStates) as AiProviderId[]).map((id) => {
+    const st = providerStates[id];
+    const cooldownSeconds = st.circuitOpenUntil > now ? Math.ceil((st.circuitOpenUntil - now) / 1000) : 0;
+    return {
+      id: st.id,
+      name: st.name,
+      vendor: st.vendor,
+      envVar: getProviderEnvHint(id),
+      isConfigured: st.isConfigured,
+      isOperational: st.isOperational,
+      status: st.status,
+      preferredModel: st.preferredModel,
+      fallbackModel: st.fallbackModel || null,
+      latencyMs: st.latencyMs,
+      quotaInfo: st.quotaInfo,
+      cooldownSeconds,
+      successCount: st.successCount,
+      errorCount: st.errorCount,
+      lastCheck: st.lastCheck || null,
+      capabilities: st.capabilities,
+    };
+  });
 }
 
 // ==============================================================

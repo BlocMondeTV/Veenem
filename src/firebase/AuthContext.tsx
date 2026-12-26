@@ -50,15 +50,19 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   useEffect(() => {
     let mounted = true;
-    const checkConnection = () => {
-      validateFirestoreConnection().then((connected) => {
-        if (mounted) setIsCloudConnected(connected);
+
+    const checkConnection = (force = false) => {
+      validateFirestoreConnection(force).then((connected) => {
+        if (!mounted) return;
+        setIsCloudConnected(connected);
       });
     };
 
-    checkConnection();
+    checkConnection(false);
 
-    const handleOnline = () => checkConnection();
+    const handleOnline = () => {
+      checkConnection(true);
+    };
     const handleOffline = () => {
       if (mounted) setIsCloudConnected(false);
     };

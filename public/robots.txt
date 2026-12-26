@@ -20,7 +20,42 @@ User-agent: Bingbot
 Allow: /
 Disallow: /api/
 
+User-agent: facebookexternalhit
+Allow: /
+Allow: /share
+Allow: /veenem-og-banner.png
+Allow: /og-image.png
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: Facebot
+Allow: /
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: WhatsApp
+Allow: /
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: TelegramBot
+Allow: /
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: Twitterbot
+Allow: /
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: LinkedInBot
+Allow: /
+Disallow: /api/
+Disallow: /admin/
+
 User-agent: Slurp
 Allow: /
+Disallow: /api/
+Disallow: /admin/
 
 Sitemap: https://ais-pre-wybs2rhcvv3t2k7himw26h-148251399741.europe-west2.run.app/sitemap.xml

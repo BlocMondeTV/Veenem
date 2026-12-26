@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { Veenem10BenchmarkPanel } from "./Veenem10BenchmarkPanel";
+import { VeenemSystemReadinessPanel } from "./VeenemSystemReadinessPanel";
 import {
   ShieldAlert,
   Send,
@@ -5155,6 +5156,8 @@ export const AdminDashboardView: React.FC = () => {
       {/* ============================================================== */}
       {adminTab === "performance" && (
         <div className="space-y-6 animate-in fade-in duration-200">
+          {/* Tableau de bord de conformité & disponibilité réelle */}
+          <VeenemSystemReadinessPanel getAuthHeaders={getAdminAuthHeaders} />
           {/* Autoévaluation VEENEM 10/10 — 220 tests réels & détection de régression */}
           <Veenem10BenchmarkPanel getAuthHeaders={getAdminAuthHeaders} />
           {/* Header Banner */}

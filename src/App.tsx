@@ -45,6 +45,7 @@ const ChatArchivesModal = lazy(() => import("./components/ChatArchivesModal").th
 const SuggestionModal = lazy(() => import("./components/SuggestionModal").then(m => ({ default: m.SuggestionModal })));
 const RatingModal = lazy(() => import("./components/RatingModal").then(m => ({ default: m.RatingModal })));
 const SubscriptionModal = lazy(() => import("./components/SubscriptionModal").then(m => ({ default: m.SubscriptionModal })));
+const ShareModal = lazy(() => import("./components/ShareModal").then(m => ({ default: m.ShareModal })));
 const CommunityEngageModal = lazy(() => import("./components/CommunityEngageModal").then(m => ({ default: m.CommunityEngageModal })));
 const PhotoStudioView = lazy(() => import("./components/PhotoStudioView").then(m => ({ default: m.PhotoStudioView })));
 const VeenemImageAiView = lazy(() => import("./components/VeenemImageAiView").then(m => ({ default: m.VeenemImageAiView })));
@@ -119,6 +120,7 @@ function AppContent() {
   const [suggestionModalOpen, setSuggestionModalOpen] = useState<boolean>(false);
   const [ratingModalOpen, setRatingModalOpen] = useState<boolean>(false);
   const [subscriptionModalOpen, setSubscriptionModalOpen] = useState<boolean>(false);
+  const [platformShareModalOpen, setPlatformShareModalOpen] = useState<boolean>(false);
   const [communityModalOpen, setCommunityModalOpen] = useState<boolean>(false);
   const [communityModalTab, setCommunityModalTab] = useState<"follow" | "collaborator">("follow");
   const [isHeaderRetracted, setIsHeaderRetracted] = useState<boolean>(false);
@@ -1276,6 +1278,7 @@ function AppContent() {
         onOpenSuggestion={() => setSuggestionModalOpen(true)}
         onOpenRating={() => setRatingModalOpen(true)}
         onOpenSubscription={() => setSubscriptionModalOpen(true)}
+        onOpenShare={() => setPlatformShareModalOpen(true)}
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         isRetracted={isViewportChatTab && isHeaderRetracted}
@@ -1338,6 +1341,7 @@ function AppContent() {
             <HomeView
               onNavigate={handleSelectTab}
               onOpenAuth={() => setAuthModalOpen(true)}
+              onOpenShare={() => setPlatformShareModalOpen(true)}
             />
           )}
 
@@ -1647,6 +1651,11 @@ function AppContent() {
         <SuggestionModal isOpen={suggestionModalOpen} onClose={() => setSuggestionModalOpen(false)} />
         <RatingModal isOpen={ratingModalOpen} onClose={() => setRatingModalOpen(false)} />
         <SubscriptionModal isOpen={subscriptionModalOpen} onClose={() => setSubscriptionModalOpen(false)} />
+        <ShareModal
+          isOpen={platformShareModalOpen}
+          onClose={() => setPlatformShareModalOpen(false)}
+          isPlatformShare={true}
+        />
         <CommunityEngageModal
           isOpen={communityModalOpen}
           onClose={() => setCommunityModalOpen(false)}
